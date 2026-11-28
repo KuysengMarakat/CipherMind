@@ -1,6 +1,7 @@
 
 # Import random for generating different keys
 import random
+import zlib
 
 # Import substitution decryption
 from classical.substitution import substitution_decrypt
@@ -41,7 +42,7 @@ def calculate_key_score(ciphertext, key):
 
 
 # Create a slightly different version of a key
-def create_random_key(original_key, number_of_swaps=5):
+def create_random_key(original_key, number_of_swaps=5, rng=random):
 
     # Convert the key into a list
     key = list(original_key)
@@ -49,8 +50,8 @@ def create_random_key(original_key, number_of_swaps=5):
     # Swap two letters several times
     for _ in range(number_of_swaps):
 
-        first = random.randint(0, 25)
-        second = random.randint(0, 25)
+        first = rng.randint(0, 25)
+        second = rng.randint(0, 25)
 
         key[first], key[second] = (
             key[second],
@@ -167,6 +168,10 @@ def recover_substitution(
         ciphertext
     )
 
+    # Seed from the ciphertext so repeated runs are identical.
+    # (zlib.crc32 is stable across runs; the built-in hash() is not.)
+    rng = random.Random(zlib.crc32(ciphertext.encode("utf-8")))
+
     best_result = None
 
     # Step 2: Try multiple starting keys
@@ -182,7 +187,8 @@ def recover_substitution(
             # Other attempts use slightly changed keys
             starting_key = create_random_key(
                 initial_key,
-                random_swaps
+                random_swaps,
+                rng
             )
 
         # Step 3: Improve the starting key

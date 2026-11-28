@@ -100,7 +100,10 @@ def estimate_xor_key_lengths(ciphertext, max_key_length=12):
 
             blocks.append(block)
 
-            if len(blocks) == 4:
+            # More blocks give a far more reliable average distance.
+            # (Four blocks was too few and often picked a multiple of
+            # the real key length.)
+            if len(blocks) == 20:
                 break
 
         total_distance = 0

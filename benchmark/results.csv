@@ -1,0 +1,77 @@
+id,category,cipher,layers,solved,seconds
+1,encoding,base64,1,yes,0.00
+2,encoding,base64,1,yes,0.00
+3,encoding,base64,1,yes,0.00
+4,encoding,base64,1,yes,0.00
+5,encoding,base32,1,yes,0.00
+6,encoding,base32,1,yes,0.00
+7,encoding,base32,1,yes,0.00
+8,encoding,base32,1,yes,0.00
+9,encoding,base85,1,yes,0.00
+10,encoding,base85,1,yes,0.00
+11,encoding,base85,1,yes,0.00
+12,encoding,base85,1,yes,0.00
+13,encoding,hex,1,yes,0.00
+14,encoding,hex,1,yes,0.00
+15,encoding,hex,1,yes,0.00
+16,encoding,hex,1,yes,0.00
+17,encoding,binary,1,yes,0.00
+18,encoding,binary,1,yes,0.00
+19,encoding,binary,1,yes,0.00
+20,encoding,binary,1,yes,0.00
+21,encoding,octal,1,yes,0.00
+22,encoding,octal,1,yes,0.00
+23,encoding,octal,1,yes,0.00
+24,encoding,octal,1,yes,0.00
+25,encoding,decimal,1,yes,0.00
+26,encoding,decimal,1,yes,0.00
+27,encoding,decimal,1,yes,0.00
+28,encoding,decimal,1,yes,0.00
+29,encoding,url,1,yes,0.00
+30,encoding,url,1,yes,0.00
+31,encoding,url,1,yes,0.00
+32,encoding,url,1,yes,0.00
+33,classical,caesar,1,yes,0.00
+34,classical,atbash,1,yes,0.00
+35,classical,affine,1,yes,0.04
+36,classical,caesar,1,yes,0.00
+37,classical,atbash,1,yes,0.00
+38,classical,affine,1,yes,0.01
+39,classical,caesar,1,yes,0.00
+40,classical,atbash,1,yes,0.00
+41,classical,affine,1,yes,0.02
+42,classical,caesar,1,yes,0.00
+43,classical,atbash,1,yes,0.00
+44,classical,affine,1,yes,0.03
+45,classical,vigenere,1,yes,6.18
+46,classical,substitution,1,no,12.93
+47,classical,xor,1,no,0.84
+48,classical,vigenere,1,yes,6.28
+49,classical,substitution,1,no,5.67
+50,classical,xor,1,no,0.66
+51,classical,vigenere,1,yes,3.35
+52,classical,substitution,1,yes,1.38
+53,classical,xor,1,no,0.69
+54,multi_layer,caesar -> base32 -> base32,3,yes,0.00
+55,multi_layer,caesar -> base64 -> base32,3,yes,0.00
+56,multi_layer,base64 -> base64 -> base32,3,yes,0.00
+57,multi_layer,base64 -> base64,2,yes,0.00
+58,multi_layer,base32 -> base64 -> base64,3,yes,0.00
+59,multi_layer,base64 -> hex -> base32,3,yes,0.05
+60,multi_layer,caesar -> base32 -> base64,3,yes,0.00
+61,multi_layer,hex -> hex -> base64,3,yes,0.06
+62,multi_layer,hex -> hex,2,yes,0.05
+63,multi_layer,base64 -> base32,2,yes,0.00
+64,multi_layer,caesar -> base32 -> base32,3,yes,0.00
+65,multi_layer,hex -> base32 -> hex,3,yes,0.07
+1000,rsa,small_e,-,yes,0.06
+1001,rsa,small_e,-,yes,0.06
+1002,rsa,small_e,-,yes,0.05
+1003,rsa,close_primes,-,yes,0.03
+1004,rsa,close_primes,-,yes,0.04
+1005,rsa,close_primes,-,yes,0.03
+1006,rsa,shared_prime,-,yes,0.18
+1007,rsa,shared_prime,-,yes,0.21
+1008,rsa,shared_prime,-,yes,0.23
+1009,rsa_strong,strong_key,-,yes,0.08
+1010,rsa_strong,strong_key,-,yes,0.06
