@@ -5,6 +5,7 @@
 
 import argparse
 import re
+import select
 import sys
 
 from input_intelligence.analyzer import analyze_input
@@ -515,6 +516,31 @@ def display_encryption_hint(data):
         print(f"- {line}")
 
 
+def read_pasted_input(prompt):
+    """
+    Read one challenge from the prompt.
+
+    Reads the first line normally. If more lines were pasted at once
+    (for example an RSA challenge with n, e and c on separate lines),
+    the rest of the paste is read too. A single typed line still runs
+    with one Enter.
+    """
+    try:
+        first = input(prompt)
+    except EOFError:
+        return None
+
+    lines = [first]
+    # Drain any extra lines that arrived in the same paste.
+    while select.select([sys.stdin], [], [], 0.1)[0]:
+        line = sys.stdin.readline()
+        if line == "":
+            break
+        lines.append(line.rstrip("\n"))
+
+    return "\n".join(lines).strip()
+
+
 def read_challenge_file(path, max_chars=100_000):
     """Read a challenge file as text. Return None (with a message) on error."""
     try:
@@ -779,12 +805,15 @@ def main(argv=None):
 
     while True:
         try:
-            data = input("\nCiphertext / encoded input (or 'exit'): ").strip()
-        except EOFError:
-            print("\nInput stream closed. Exiting CipherMind.")
-            break
+            data = read_pasted_input(
+                "\nPaste a challenge, then Enter (exit to quit): "
+            )
         except KeyboardInterrupt:
             print("\n\nInterrupted. Exiting CipherMind.")
+            break
+
+        if data is None:
+            print("\nInput stream closed. Exiting CipherMind.")
             break
 
         if data.lower() in {"exit", "quit"}:
