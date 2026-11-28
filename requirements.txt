@@ -1,5 +1,11 @@
-# Modern cryptography and password-hash support.
+# CipherMind dependencies.
 # Install with: python3 -m pip install -r requirements.txt
+
+# Required for the modern-crypto toolbox (AES, RSA, DH, ECC) and the
+# AES usage checks used by the analyzer.
 cryptography>=43.0
+
+# Optional. Only needed for bcrypt / Argon2 password hashing and the
+# matching dictionary audit. The rest of CipherMind works without them.
 bcrypt>=4.1
 argon2-cffi>=23.1

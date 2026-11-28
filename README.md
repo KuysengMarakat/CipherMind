@@ -1,241 +1,154 @@
-# CipherMind — Intelligent Cryptanalysis Toolkit
+# CipherMind — Intelligent Multi-Layer Cryptanalysis Toolkit
 
-CipherMind is a local, educational Python toolkit for analyzing unknown data and
-solving authorized CTF-style cryptography challenges. It combines input
-intelligence, encoding decoders, classical cryptanalysis, XOR analysis,
-candidate scoring, bounded multi-layer search, and explicit modern-cryptography
-and hash utilities.
+CipherMind is a local, educational Python tool for solving CTF-style
+cryptography challenges. You paste an unknown ciphertext and it works out
+**which transformations were used, in what order, and with which keys**,
+then shows the steps and an honest status label.
 
-## Main capabilities
+It combines input analysis, a plugin library of decoders and cipher-breakers,
+a bounded multi-layer search, candidate scoring, and checks for common
+weaknesses in RSA and AES. It **cannot** break correctly implemented modern
+cryptography, and it says so clearly when that is the case.
 
-### Automatic cryptanalysis workflow
+> For authorized use only: CTF challenges, coursework, and data you own or are
+> permitted to analyse.
 
-- Input statistics: length, character set, frequency, Shannon entropy and format hints.
-- Encodings: Base64, Base32, Base58, Base85, hexadecimal, binary, octal, decimal,
-  URL encoding, HTML entities and Morse code.
-- Classical ciphers: Caesar, Atbash, Affine, Vigenère and substitution analysis.
-- XOR: single-byte and repeating-key XOR analysis.
-- Candidate scoring: printable ratio, common-word score, quadgram fitness and entropy.
-- Bounded multi-layer search with depth, beam-width, state-count and time limits.
-- CLI reporting with simple and detailed output modes.
+---
 
-### Explicit modern cryptography utilities
-
-Modern algorithms are not blindly run as automatic candidates because they
-require keys, nonces, IVs, public parameters or structured inputs.
-
-- AES-GCM: key generation, authenticated encryption and decryption.
-- RSA: key generation, OAEP encryption/decryption, PSS signatures and verification.
-- DES/3DES: legacy CBC compatibility for educational use only.
-- Diffie–Hellman: key agreement and HKDF session-key derivation.
-- ECC: ECDH key agreement, HKDF session-key derivation and ECDSA signatures.
-- Existing educational checks: repeated AES blocks, selected RSA weaknesses and
-  heuristic hash-format identification.
-
-### Hash utilities
-
-- MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digest calculation.
-- Heuristic digest-format identification.
-- bcrypt and Argon2 password-hash generation and verification.
-- Bounded local wordlist auditing for bcrypt and Argon2 hashes.
-- Automatic dictionary attempts for raw MD5, NTLM, SHA-1, SHA-224, SHA-256,
-  SHA-384 and SHA-512 digests entered at the normal interactive prompt.
-
-MD5 and SHA-1 are provided for legacy compatibility and learning, not for new
-security-sensitive designs. Hashes are not decrypted: password hashes can only
-be verified against candidate passwords.
-
-## Requirements
-
-- Python 3.10 or newer
-- Install dependencies in a virtual environment (recommended on Pop!_OS and other
-PEP 668-managed Linux distributions):
+## Quick start
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-```
-
-The modern cryptography modules use `cryptography`; password-hash functions use
-`bcrypt` and `argon2-cffi`.
-
-## Run the interactive cryptanalysis CLI
-
-```bash
 python3 main.py
 ```
 
-The interactive prompt automatically checks for hash-like input before running
-classical cryptanalysis. Raw hexadecimal digests are tested against a bounded
-local dictionary; bcrypt and Argon2 hashes receive a smaller candidate budget
-because each verification is intentionally expensive. A 32-character digest
-may be MD5 or NTLM, so the matched algorithm is reported only after a candidate
-is verified. If you know a raw hexadecimal value is encoded ciphertext or data
-and want the normal decoding pipeline to try it, use:
+Then paste a challenge at the prompt. Example:
 
-```bash
-python3 main.py --force-cryptanalysis
+```
+Ciphertext / encoded input: 5545645465336b3062444e6c4e563877633139774d48457a66513d3d
+
+#1  Hexadecimal -> Base64 -> Caesar (Shift 13)
+Result  : CTF{l4y3r5_0f_c0d3}
+STATUS  : VERIFIED
 ```
 
-Hash detection is heuristic. Dictionary auditing tests candidate passwords;
-it does not reverse or decrypt hashes. The bundled English wordlist and a small set of common password mutations
-(capitalization and suffixes such as `!`, `@`, `1`, and `123`) are used for
-fast raw digests. This is a bounded dictionary audit, not exhaustive brute force.
-You can supply a larger authorized CTF wordlist with:
+You can also read a challenge from a file (needed for RSA, whose values span
+several lines):
 
 ```bash
-python3 main.py --hash-wordlist ./rockyou.txt
+python3 main.py challenge.txt
 ```
 
-Or set `CIPHERMIND_WORDLIST` in your shell. The default limits are 50,000
-candidates for fast raw digests and 25 for bcrypt/Argon2. Adjust them with
-`--hash-max-candidates` and `--slow-hash-max-candidates`.
+---
 
-Show detailed input and candidate measurements:
+## What it can solve
 
-```bash
-python3 main.py --details --top 5
+- **Encodings:** Base64, Base32, Base58, Base85, hexadecimal, binary, octal,
+  decimal, URL encoding, HTML entities, Morse code.
+- **Stacked layers:** for example hex → Base64 → ROT13, up to four deep.
+- **Classical ciphers:** Caesar/ROT13, Atbash, Affine, Vigenère (Kasiski and
+  index of coincidence, then quadgram hill climbing), simple substitution
+  (hill climbing), single-byte and repeating-key XOR.
+- **Weak RSA:** paste `n`, `e`, `c` and it runs small-exponent root, Fermat
+  factorisation and shared-factor GCD, proving each answer by re-encryption.
+- **Hashes:** identifies likely types and runs a bounded local dictionary
+  audit (MD5, NTLM, SHA family, bcrypt, Argon2).
+
+When the input looks like modern encryption (for example AES), it says so and
+reports whether the data shows the ECB-mode weakness, instead of guessing.
+
+## Status labels
+
+Every result is labelled:
+
+- **VERIFIED** — a flag pattern matched and re-running the whole chain from the
+  original input reproduces the same output.
+- **PARTIALLY VERIFIED** — the output reads like English, but no hard check
+  confirms it.
+- **UNSOLVED** — no convincing result; the best leads are still shown.
+
+By default, common flag formats are recognised (`CTF{…}`, `flag{…}`,
+`picoCTF{…}`, `HTB{…}`, `THM{…}`). Set your own with `--flag-pattern`.
+
+## Useful options
+
+| Option | Purpose |
+|--------|---------|
+| `--flag-pattern 'KEY\{.*\}'` | Use your competition's flag format |
+| `--save-script solve.py` | Write a standalone Python script that reproduces the solution |
+| `--details` | Show step-by-step reasoning and scores |
+| `--single` | Use the simple single-pass analysis instead of multi-layer search |
+| `--once` | Analyse one input and exit |
+
+## Example: generated solve script
+
+`--save-script` writes a self-contained script (standard library only):
+
+```python
+text = '5545645465336b3062444e6c4e563877633139774d48457a66513d3d'
+text = bytes.fromhex("".join(text.split())).decode("utf-8")   # hex
+text = base64.b64decode(...).decode("utf-8")                  # Base64
+text = caesar(text, 13)                                       # ROT13
+print(text)   # CTF{l4y3r5_0f_c0d3}
 ```
 
-Run bounded multi-layer search:
+---
 
-```bash
-python3 main.py --search --depth 3 --beam-width 5 --max-states 100 --time-budget 5
-```
+## Modern cryptography toolbox
 
-If a challenge has a known flag format:
-
-```bash
-python3 main.py --search --flag-pattern 'CTF\\{[^}]+\\}'
-```
-
-## Modern cryptography examples
-
-Generate an AES-256 key:
+Separate helper commands for *using* cryptography (not for breaking it). They
+require the correct keys and are not run automatically on unknown input.
 
 ```bash
 python3 main.py crypto aes keygen --bits 256
-```
-
-Encrypt text with AES-GCM:
-
-```bash
-python3 main.py crypto aes encrypt --key-hex YOUR_KEY_HEX --text "Hello CipherMind"
-```
-
-The command returns a nonce, ciphertext and authentication tag. Use all three
-with the same key to decrypt:
-
-```bash
-python3 main.py crypto aes decrypt \
-  --key-hex YOUR_KEY_HEX \
-  --nonce-hex NONCE_HEX \
-  --ciphertext-hex CIPHERTEXT_HEX \
-  --tag-hex TAG_HEX
-```
-
-Generate RSA keys:
-
-```bash
-python3 main.py crypto rsa keygen \
-  --private-out private.pem \
-  --public-out public.pem \
-  --bits 2048 \
-  --protect-private-key
-```
-
-The private-key passphrase is requested interactively. Keep the private key
-secret and backed up securely.
-
-RSA encryption/decryption:
-
-```bash
-python3 main.py crypto rsa encrypt --public-key public.pem --text "Small message"
-python3 main.py crypto rsa decrypt --private-key private.pem --protected --ciphertext-hex CIPHERTEXT_HEX
-```
-
-Demonstrate Diffie–Hellman:
-
-```bash
+python3 main.py crypto rsa keygen --private-out priv.pem --public-out pub.pem
 python3 main.py crypto dh demo
+python3 main.py crypto ecc demo
+python3 main.py hash digest --algorithm sha256 --text "hello"
+python3 main.py hash identify --value <hash>
 ```
 
-Demonstrate ECDH and ECDSA:
+Run `python3 main.py crypto --help` or `python3 main.py hash --help` for all
+commands.
 
-```bash
-python3 main.py crypto ecc demo --curve secp256r1
-```
+---
 
-DES/3DES are available only for legacy educational compatibility:
-
-```bash
-python3 main.py crypto des --algorithm 3des keygen
-```
-
-Do not use DES or 3DES for new applications. Prefer AES-GCM.
-
-## Hash examples
-
-Calculate SHA-256:
-
-```bash
-python3 main.py hash digest --algorithm sha256 --text "Hello World"
-```
-
-Identify a possible digest format:
-
-```bash
-python3 main.py hash identify --value YOUR_HASH
-```
-
-Create an Argon2 password hash (the password is requested without echo):
-
-```bash
-python3 main.py hash password-hash --algorithm argon2
-```
-
-Verify a password against an encoded bcrypt or Argon2 hash:
-
-```bash
-python3 main.py hash verify --encoded-hash 'YOUR_ENCODED_HASH'
-```
-
-Run a bounded local wordlist audit on a hash you own or are authorized to test:
-
-```bash
-python3 main.py hash audit \
-  --encoded-hash 'YOUR_ENCODED_HASH' \
-  --wordlist ./authorized-test-passwords.txt \
-  --max-candidates 10000
-```
-
-Hash identification is heuristic. Several digest algorithms share the same
-length, and a length match does not prove which algorithm produced the value.
-
-## Run tests
+## Testing
 
 ```bash
 python3 -m compileall -q .
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests
 ```
 
-## Security and scope notes
+## Benchmark
 
-- AES-GCM is the recommended symmetric-encryption interface in this project.
-  Never reuse a nonce with the same AES-GCM key.
-- RSA uses OAEP for encryption and PSS for signatures. RSA is intended for small
-  payloads; use hybrid encryption (RSA to wrap an AES key) for larger data.
-- Diffie–Hellman and ECDH establish shared secrets; they do not encrypt messages
-  by themselves. Production protocols must authenticate peers to prevent
-  man-in-the-middle attacks.
-- DES and 3DES are obsolete. Their support is for historical study and legacy
-  interoperability only.
-- MD5 and SHA-1 are weak for modern security use. bcrypt and Argon2 are the
-  password-hashing options in this toolkit.
-- A high plaintext quality score is heuristic, not proof that a result is
-  correct. Use known plaintext, a CTF flag pattern, authentication tag, signature
-  verification or another independent validation rule when available.
-- Use the toolkit only on data, keys and password hashes you own or are
-  explicitly authorized to analyze.
+A labelled set of CTF-style challenges measures the tool honestly:
+
+```bash
+python3 benchmark/run_benchmark.py
+```
+
+It writes `benchmark/results.md` (solve rate per category) and
+`benchmark/results.csv`. See [benchmark/README.md](benchmark/README.md).
+
+---
+
+## Requirements
+
+- Python 3.10 or newer.
+- `cryptography` (for the AES/RSA/DH/ECC toolbox).
+- Optional: `bcrypt` and `argon2-cffi` (only for bcrypt/Argon2 password
+  hashing; the rest of the tool works without them).
+
+## Scope and honesty
+
+- CipherMind cannot break correctly implemented AES or RSA, and reports such
+  inputs as unsolved rather than guessing.
+- A high quality score is a heuristic, not proof. Trust a result only when it
+  is VERIFIED, or confirm it yourself.
+- Hash identification is heuristic, and dictionary auditing only tests the
+  candidates supplied; a miss does not prove a hash is unrecoverable.
+- Use the toolkit only on data, keys and hashes you own or are authorised to
+  analyse.
