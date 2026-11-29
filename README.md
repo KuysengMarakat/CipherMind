@@ -15,6 +15,32 @@ cryptography, and it says so clearly when that is the case.
 
 ---
 
+## Project structure
+
+```
+main.py              Command-line tool and input router
+core/                Search engine (beam search) and data models
+candidates/          Picks which plugins fit the current data
+input_intelligence/  Profiles input: character set, entropy, formats
+plugins/             One class per encoding, cipher or attack
+classical/           Classical cipher maths and attacks
+modern/              RSA/AES weakness checks, hashes, and a key-based toolbox
+scoring/             Judges how English-like a result is
+validation/          VERIFIED / PARTIALLY VERIFIED / UNSOLVED rules
+reporting/           Solve-script generator
+decoders/            Encoding helpers
+frontend/            Browser interface (HTML, CSS, JavaScript)
+backend/             Web server connecting the browser to the engine
+tests/               Automated unit tests
+benchmark/           Challenge set, runner and results
+demo/                Demo guide, self-test inputs, sample challenges
+docs/                Project guide, final report, crypto notes
+data/                English word and quadgram lists
+```
+
+A full guide to the code, with where to start reading, is in
+[docs/architecture.md](docs/architecture.md).
+
 ## Quick start
 
 ```bash

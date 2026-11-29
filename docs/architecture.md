@@ -1,79 +1,88 @@
-# CipherMind architecture
+# CipherMind — Project Guide
 
-```text
-main.py
-  ├── Interactive cryptanalysis workflow
-  │     ├── input_intelligence
-  │     │     ├── analyzer.py
-  │     │     ├── input_stats.py
-  │     │     └── format_detector.py
-  │     ├── CandidateGenerator
-  │     │     └── candidate_generation.py
-  │     ├── plugins
-  │     │     ├── registry.py
-  │     │     └── encoding/classical/XOR plugins
-  │     ├── core
-  │     │     ├── pipeline.py
-  │     │     ├── search.py
-  │     │     └── models.py
-  │     ├── scoring
-  │     │     ├── scorer.py
-  │     │     ├── word_score.py
-  │     │     ├── quadgram_score.py
-  │     │     ├── printable_score.py
-  │     │     ├── entropy_score.py
-  │     │     └── ranking.py
-  │     └── reporting
-  │
-  └── Explicit modern commands (`crypto` and `hash`)
-        └── modern
-              ├── aes.py              AES-GCM
-              ├── legacy_des.py       DES/3DES legacy CBC
-              ├── rsa.py              RSA-OAEP and RSA-PSS
-              ├── diffie_hellman.py   DH key agreement and HKDF
-              ├── ecc.py              ECDH, ECDSA and HKDF
-              ├── hashing.py          digests, bcrypt, Argon2, auditing
-              ├── hash_identifier.py  heuristic format hints
-              ├── aes_checks.py       repeated-block checks
-              └── rsa_checks.py       selected RSA weakness checks
+A map of the code for reviewers: what each folder does, how a challenge
+flows through the system, and where to start reading.
+
+## Where to start reading
+
+| If you want to see… | Open |
+|---|---|
+| How an input is routed (RSA, hash, or general search) | `main.py` → `analyze_once()` |
+| The multi-layer search engine | `core/search.py` → `run_search()` |
+| How plugins are chosen for an input | `candidates/candidate_generation.py` |
+| The plugin interface (detect / apply / cost / explain) | `plugins/base.py` |
+| How "is this English?" is scored | `scoring/scorer.py` |
+| VERIFIED / PARTIALLY VERIFIED / UNSOLVED rules | `validation/status.py` |
+| Weak-RSA checks | `modern/rsa_checks.py`, `modern/rsa_solver.py` |
+| The browser interface and its server | `frontend/`, `backend/server.py` |
+| Measured results | `benchmark/results.md` |
+
+## How a challenge flows through the system
+
+```
+ input (paste, file, or browser)
+   │
+   ▼
+ main.py  analyze_once()            ── router: decides the type
+   ├─ has n, e, c?           → modern/rsa_solver.py   (weak-RSA checks)
+   ├─ bcrypt / Argon2?       → modern/hash_cracking.py (dictionary check)
+   ├─ hex of hash length?    → decode first; readable → data, else hash check
+   └─ anything else          → core/search.py
+                                 │  repeat until solved or out of budget:
+                                 ├─ input_intelligence/  profile the data
+                                 ├─ candidates/          pick fitting plugins
+                                 ├─ plugins/             apply each step
+                                 ├─ scoring/             judge the result
+                                 └─ beam: keep the best states
+   ▼
+ validation/status.py               ── label the result
+   ▼
+ output: chain of steps + result + status (+ optional solve script)
+   └─ unsolved and random-looking → modern/encryption_hint.py (AES / ECB note)
 ```
 
-## Why modern cryptography is a separate execution path
+## Folders
 
-The classical candidate engine is suitable for trying transformations such as
-Base64, Caesar and Affine because those operations can be attempted against
-unknown input using a bounded list of possibilities.
+### Core engine
+| Folder | Purpose | Key files |
+|---|---|---|
+| `core/` | The search engine and data models | `search.py` (beam search), `pipeline.py` (single pass), `models.py` |
+| `candidates/` | Decides which plugins fit the current data | `candidate_generation.py` |
+| `input_intelligence/` | Profiles input: length, character set, entropy, formats, file signatures | `analyzer.py`, `format_detector.py`, `input_stats.py` |
+| `scoring/` | Judges how English-like a result is | `scorer.py`, `word_score.py`, `quadgram_score.py`, `entropy_score.py`, `plaintext_detection.py` |
+| `validation/` | Input limits and the three status labels | `status.py`, `input.py` |
 
-Modern cryptographic operations have different requirements:
+### Operations
+| Folder | Purpose | Key files |
+|---|---|---|
+| `plugins/` | One small class per transformation; all registered in `registry.py` | `base.py` (interface), `registry.py`, one file per encoding/cipher/attack |
+| `decoders/` | Encoding helpers used by plugins | `base58_decoder.py`, `extra_decoders.py` |
+| `classical/` | Classical cipher maths and attacks | Caesar, Atbash, Affine, Vigenère (Kasiski, index of coincidence, hill climbing), substitution (hill climbing), XOR (Hamming distance, known-plaintext) |
+| `modern/` | Modern-crypto analysis **and** a separate key-based toolbox | Analysis: `rsa_solver.py`, `rsa_checks.py`, `aes_checks.py`, `encryption_hint.py`, `hash_identifier.py`, `hash_cracking.py`. Toolbox (`crypto`/`hash` commands): `aes.py`, `rsa.py`, `legacy_des.py`, `diffie_hellman.py`, `ecc.py`, `hashing.py`, `cli.py` |
 
-- AES decryption needs the correct key, nonce/IV, mode and (for AEAD) tag.
-- RSA decryption needs the matching private key and correct padding scheme.
-- DES/3DES decryption needs a key, IV and mode.
-- Diffie–Hellman and ECDH establish a shared secret; they do not decrypt a
-  ciphertext directly.
-- ECDSA and RSA-PSS verify signatures using a public key.
-- Hashes are one-way digests. Password hashes are verified against candidate
-  passwords, not decrypted.
+### Output and interfaces
+| Folder / file | Purpose |
+|---|---|
+| `main.py` | Command-line interface and input router |
+| `reporting/` | `solve_script.py` writes a standalone Python solve script |
+| `frontend/` | Browser interface (plain HTML, CSS, JavaScript; no build step) |
+| `backend/` | Standard-library web server: serves `frontend/` and exposes `/health` and `/solve`, backed by the engine (`engine_api.py`) |
 
-For these reasons, the modern tools are exposed through explicit CLI commands
-and Python APIs rather than being registered as ordinary automatic decryption
-plugins. This avoids misleading attempts and makes key/parameter requirements
-visible to the user.
+### Evidence and documentation
+| Folder | Purpose |
+|---|---|
+| `tests/` | Automated unit tests (`python3 -m unittest discover -s tests`) |
+| `benchmark/` | Generated challenge set, runner, and results table |
+| `demo/` | Demo guide, self-test sheet, and sample challenge files |
+| `docs/` | This guide, the final report, and notes on modern cryptography |
+| `scripts/manual_checks/` | Older print-style check scripts, kept for reference (not part of the tests) |
+| `data/` | English quadgram and word lists used for scoring |
 
-## Existing candidate workflow
+## Design rules followed in the code
 
-Plugins expose `detect`, `apply`, `cost`, `input_mode` and `explain`. The
-Candidate Generator checks cost, input compatibility and suitability. The core
-pipeline executes selected candidates, scores their outputs, ranks results and
-removes duplicate outputs. The bounded search engine can chain supported
-transformations under depth, beam-width, state-count and time limits.
-
-## Security design
-
-AES-GCM is used for authenticated symmetric encryption. RSA uses OAEP for
-encryption and PSS for signatures. ECDH/DH outputs are passed through HKDF
-before being used as symmetric key material. DES/3DES are marked legacy only.
-MD5/SHA-1 are included for compatibility and learning, while Argon2id and
-bcrypt are used for password hashing.
-
-Search and scoring results remain heuristic unless independently verified.
+- **Plugins only implement one interface.** The search engine never needs to know
+  how a cipher works; adding a cipher means adding one plugin and registering it.
+- **Modern crypto is never "decrypted" without a key.** The engine only checks
+  for documented weaknesses and reports correct AES/RSA as unsolved.
+- **A result is VERIFIED only with proof:** a flag-pattern match plus a successful
+  re-run of the whole chain (or, for RSA, re-encryption back to `c`).

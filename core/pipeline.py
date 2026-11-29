@@ -2,7 +2,7 @@
 # CIPHERMIND CORE PIPELINE
 # ==========================================
 
-from CandidateGenerator.candidate_generation import CandidateGenerator
+from candidates.candidate_generation import CandidateGenerator
 
 from core.models import CandidateResult
 

@@ -69,7 +69,7 @@ Router (core/router logic in main.py)
    ▼
 Multi-layer search (core/search.py)
    ├─ input analysis (input_intelligence/)
-   ├─ candidate generation (CandidateGenerator/)
+   ├─ candidate generation (candidates/)
    ├─ plugins (plugins/: encodings, classical, attacks)
    ├─ scoring (scoring/: words, quadgrams, entropy, printable ratio)
    └─ validation + labels (validation/status.py)

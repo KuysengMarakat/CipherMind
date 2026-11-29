@@ -1,3 +1,12 @@
+"""Manual check script (prints results; not part of the automated tests).
+
+Run from the project root:  python3 scripts/manual_checks/check_caesar_scoring.py
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from plugins.caesar_plugin import create_caesar_plugins
 

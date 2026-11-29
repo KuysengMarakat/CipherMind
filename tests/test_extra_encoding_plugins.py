@@ -1,7 +1,7 @@
 import base64
 import unittest
 
-from CandidateGenerator.candidate_generation import CandidateGenerator
+from candidates.candidate_generation import CandidateGenerator
 from decoders.extra_decoders import (
     decode_base85, decode_octal, decode_decimal, decode_url,
     decode_html_entities, decode_morse, decode_base58_text,

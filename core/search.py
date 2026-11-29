@@ -6,7 +6,7 @@ import hashlib
 import re
 import time
 
-from CandidateGenerator.candidate_generation import CandidateGenerator
+from candidates.candidate_generation import CandidateGenerator
 from scoring.scorer import analyze_candidate
 
 from scoring.plaintext_detection import is_likely_english_plaintext

@@ -1,3 +1,12 @@
+"""Manual check script (prints results; not part of the automated tests).
+
+Run from the project root:  python3 scripts/manual_checks/check_single_byte_xor.py
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 # Import XOR encryption
 from classical.xor import xor_encrypt
