@@ -50,6 +50,9 @@ class SearchNode:
     steps: list
     scores: dict
     path_cost: int = 0
+    # True when the data looks like another encoded layer (Base64,
+    # hex, ...). Such states are promising, so they are kept first.
+    looks_encoded: bool = False
 
 
 # ==========================================
@@ -154,12 +157,24 @@ def _label_results(results, original_text):
         )
 
 
+def _looks_encoded(generator, text):
+    """True if text looks like another encoding layer (Base64, hex, ...)."""
+    if text is None:
+        return False
+    try:
+        mode = generator.detect_input_mode(text)
+    except (TypeError, ValueError):
+        return False
+    return mode in generator.ENCODED_MODES
+
+
 def _node_priority(node):
     """
     Prioritize paths with lower computational cost.
 
-    If two paths have the same cost, prefer
-    the candidate with better text quality.
+    If two paths have the same cost, prefer one that looks like
+    another encoded layer (proposal Figure 1: "new layer found"),
+    then the candidate with better text quality.
     """
 
     quality, quadgram, printable = _rank_values(
@@ -168,6 +183,7 @@ def _node_priority(node):
 
     return (
         node.path_cost,
+        not node.looks_encoded,
         -quality,
         -quadgram,
         -printable,
@@ -454,6 +470,9 @@ def run_search(
                         scores=scores,
                         path_cost=(
                             node.path_cost + candidate["cost"]
+                        ),
+                        looks_encoded=_looks_encoded(
+                            generator, decoded_text
                         )
                     )
 

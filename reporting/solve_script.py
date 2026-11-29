@@ -122,6 +122,7 @@ def step_code(step):
         "Decimal": 'bytes(int(x) for x in text.replace(",", " ").split()).decode("utf-8")',
         "URL encoding": 'urllib.parse.unquote(text.replace("+", " "))',
         "HTML entities": "html.unescape(text)",
+        "Reverse": "text[::-1]",
     }
 
     if name in simple:
