@@ -62,6 +62,11 @@ class RsaParsingTests(unittest.TestCase):
         self.assertEqual(len(keys), 2)
         self.assertEqual(keys[1], {"n": 21, "e": 65537, "c": 4})
 
+    def test_number_split_across_lines_is_joined(self):
+        # Long numbers copied from a wrapped view often arrive on several lines.
+        keys = parse_rsa_values("n = 1234\n5678\ne = 3\nc = 99\n88")
+        self.assertEqual(keys, [{"n": 12345678, "e": 3, "c": 9988}])
+
     def test_normal_text_is_not_rsa(self):
         self.assertFalse(looks_like_rsa("the secret meeting is at dawn"))
 

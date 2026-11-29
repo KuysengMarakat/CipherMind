@@ -176,7 +176,8 @@ def _solve_rsa(text, pattern):
     return _result(
         "unsolved",
         note="This looks like RSA, but none of the known weaknesses applied. "
-             "Correctly generated RSA cannot be broken without the private key.",
+             "First check that n, e and c were copied completely, since one missing digit "
+             "changes everything. Correctly generated RSA cannot be broken without the private key.",
         method="RSA",
     )
 

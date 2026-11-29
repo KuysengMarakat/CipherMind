@@ -32,6 +32,10 @@ def parse_rsa_values(text):
     (n1, e1, c1, n2, ...) form one key per number. A shared e is
     copied to every key that has none.
     """
+    # Long numbers are often split across lines when copied from a page
+    # or terminal. Join a line that is only digits onto the number above it.
+    text = re.sub(r"(\d)[ \t]*\r?\n[ \t]*(?=\d+[ \t]*(?:\r?\n|$))", r"\1", text)
+
     groups = {}
     for name, number, value in RSA_VALUE_PATTERN.findall(text):
         key_number = number or "1"
