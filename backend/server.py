@@ -1,9 +1,12 @@
 """
 CipherMind web server (Python standard library only).
 
-Serves the browser frontend and connects it to the real engine, so
-pasting a challenge in the browser is solved by the same Python code
-as the command-line tool.
+Serves two pages and connects them to the real engine, so a challenge
+pasted in the browser is solved by the same Python code as the
+command-line tool:
+
+    /             simple page: paste, get the answer and how (webapp/)
+    /workbench/   advanced workbench for step-by-step work (frontend/)
 
 Run from the project root:
     python3 backend/server.py          # http://localhost:8000
@@ -21,8 +24,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from backend import engine_api  # noqa: E402
+from backend import engine_api, simple_api  # noqa: E402
 
+WEBAPP = os.path.join(ROOT, "webapp")
 FRONTEND = os.path.join(ROOT, "frontend")
 VERSION = "1.0"
 
@@ -56,10 +60,14 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _safe_path(self, url_path):
-        """Map a URL path to a file inside frontend/, or None if unsafe."""
-        rel = url_path.lstrip("/") or "index.html"
-        full = os.path.normpath(os.path.join(FRONTEND, rel))
-        if not full.startswith(FRONTEND):
+        """Map a URL path to a file in webapp/ or frontend/, or None if unsafe."""
+        if url_path == "/workbench" or url_path.startswith("/workbench/"):
+            base, rel = FRONTEND, url_path[len("/workbench"):]
+        else:
+            base, rel = WEBAPP, url_path
+        rel = rel.lstrip("/") or "index.html"
+        full = os.path.normpath(os.path.join(base, rel))
+        if not full.startswith(base):
             return None
         if os.path.isdir(full):
             full = os.path.join(full, "index.html")
@@ -73,8 +81,8 @@ class Handler(BaseHTTPRequestHandler):
 
         data = open(full, "rb").read()
 
-        # Point the page at this server so the engine pill goes online.
-        if full.endswith("index.html"):
+        # Point the workbench at this server so its engine pill goes online.
+        if full == os.path.join(FRONTEND, "index.html"):
             host = self.headers.get("Host", "localhost")
             tag = f'content="http://{host}"'
             data = data.replace(
@@ -99,13 +107,24 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path.split("?")[0] == "/health":
+        path = self.path.split("?")[0]
+        if path == "/health":
             self._send_json({"status": "ok", "version": VERSION})
             return
-        self._serve_file(self.path.split("?")[0])
+        if path == "/workbench":
+            # Relative links in the workbench need the trailing slash.
+            self.send_response(301)
+            self.send_header("Location", "/workbench/")
+            self.end_headers()
+            return
+        self._serve_file(path)
 
     def do_POST(self):
-        if self.path.split("?")[0] != "/solve":
+        path = self.path.split("?")[0]
+        if path == "/api/solve":
+            self._simple_solve()
+            return
+        if path != "/solve":
             self.send_error(404, "Not found")
             return
         try:
@@ -127,6 +146,24 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as error:  # keep the server alive on engine errors
             self._send_json({"error": f"Engine error: {error}"}, status=500)
 
+    def _simple_solve(self):
+        """Simple page: plain text in, plain-language result out."""
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if length > MAX_BODY:
+                self._send_json({"error": "That input is too large (limit 1 MB)."}, status=413)
+                return
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            text = payload.get("input", "")
+            if not isinstance(text, str) or not text.strip():
+                self._send_json({"error": "Paste a challenge first."}, status=400)
+                return
+            self._send_json(simple_api.solve_for_people(text, payload.get("flag_prefix")))
+        except (ValueError, TypeError):
+            self._send_json({"error": "The request could not be read."}, status=400)
+        except Exception as error:  # keep the server alive on engine errors
+            self._send_json({"error": f"Something went wrong while solving: {error}"}, status=500)
+
     def log_message(self, fmt, *args):
         # One quiet line per request.
         sys.stderr.write(f"  {self.address_string()} {fmt % args}\n")
@@ -137,8 +174,9 @@ def main(argv=None):
     port = int(argv[0]) if argv else 8000
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print("CipherMind web server")
-    print(f"  Open:   http://localhost:{port}")
-    print("  Stop:   Ctrl+C")
+    print(f"  Open:       http://localhost:{port}")
+    print(f"  Workbench:  http://localhost:{port}/workbench/")
+    print("  Stop:       Ctrl+C")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

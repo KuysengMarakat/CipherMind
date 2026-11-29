@@ -14,7 +14,7 @@ flows through the system, and where to start reading.
 | How "is this English?" is scored | `scoring/scorer.py` |
 | VERIFIED / PARTIALLY VERIFIED / UNSOLVED rules | `validation/status.py` |
 | Weak-RSA checks | `modern/rsa_checks.py`, `modern/rsa_solver.py` |
-| The browser interface and its server | `frontend/`, `backend/server.py` |
+| The simple web page and its server | `webapp/`, `backend/simple_api.py`, `backend/server.py` |
 | Measured results | `benchmark/results.md` |
 
 ## How a challenge flows through the system
@@ -65,8 +65,9 @@ flows through the system, and where to start reading.
 |---|---|
 | `main.py` | Command-line interface and input router |
 | `reporting/` | `solve_script.py` writes a standalone Python solve script |
-| `frontend/` | Browser interface (plain HTML, CSS, JavaScript; no build step) |
-| `backend/` | Standard-library web server: serves `frontend/` and exposes `/health` and `/solve`, backed by the engine (`engine_api.py`) |
+| `webapp/` | Simple web page (default at `/`): paste a challenge, see the answer and each method used, in order |
+| `frontend/` | Advanced browser workbench (at `/workbench/`; plain HTML, CSS, JavaScript; no build step) |
+| `backend/` | Standard-library web server: serves both pages; `/api/solve` (simple page, `simple_api.py`) and `/health` + `/solve` (workbench, `engine_api.py`) |
 
 ### Evidence and documentation
 | Folder | Purpose |

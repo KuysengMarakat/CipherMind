@@ -29,8 +29,9 @@ scoring/             Judges how English-like a result is
 validation/          VERIFIED / PARTIALLY VERIFIED / UNSOLVED rules
 reporting/           Solve-script generator
 decoders/            Encoding helpers
-frontend/            Browser interface (HTML, CSS, JavaScript)
-backend/             Web server connecting the browser to the engine
+webapp/              Simple web page: paste, get the answer and how
+frontend/            Advanced browser workbench (at /workbench/)
+backend/             Web server connecting both pages to the engine
 tests/               Automated unit tests
 benchmark/           Challenge set, runner and results
 demo/                Demo guide, self-test inputs, sample challenges
@@ -143,17 +144,19 @@ commands.
 
 ## Web interface
 
-CipherMind also has a browser interface that talks to this same engine. Run the
-web server (standard library only — no extra install):
+Start the web server (standard library only, no extra install):
 
 ```bash
-python3 backend/server.py        # then open http://localhost:8000
+python3 backend/server.py
 ```
 
-Paste a challenge in the page and it is solved by the Python engine (the status
-pill shows "Engine connected"). The browser UI also works on its own, without the
-server, using a built-in JavaScript version of the operations. For local use and
-demos; it is not meant to be exposed on the public internet.
+| Address | Page |
+|---|---|
+| http://localhost:8000 | **Simple page.** Paste a challenge, press Solve, and see the answer, whether it is verified, and each method used in order with a plain explanation. |
+| http://localhost:8000/workbench/ | **Advanced workbench.** Build and inspect the chain step by step (library, chain, inspector). |
+
+Both pages are solved by the same Python engine as the command-line tool. For local
+use and demos; it is not meant to be exposed on the public internet.
 
 ## Testing
 

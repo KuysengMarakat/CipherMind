@@ -1,0 +1,261 @@
+"""
+Plain-language results for the simple solve page (webapp/).
+
+Runs the same engine as the command-line tool and returns only what a user
+needs: the status in plain words, the answer, and each method used, in order,
+with a one-sentence explanation and what it produced.
+"""
+
+import re
+import time
+
+from core.search import run_search
+from modern.encryption_hint import modern_encryption_hint
+from modern.hash_cracking import crack_raw_digest
+from modern.hash_identifier import identify_hash
+from modern.rsa_solver import looks_like_rsa, solve_rsa
+from scoring.plaintext_detection import is_likely_english_plaintext
+
+DEFAULT_FLAG_PATTERN = r"(?i)\b(?:flag|ctf|[a-z]+ctf|htb|thm)\{[^{}]+\}"
+
+PREVIEW_CHARS = 240
+
+STATUS_TEXT = {
+    "verified": ("Solved", "The flag format matched, and every step was checked again from the start."),
+    "partial": ("Probably solved", "The result reads like English, but there is no flag format to prove it."),
+    "unsolved": ("Not solved", "None of the methods produced a convincing result."),
+}
+
+STATUS_ID = {"VERIFIED": "verified", "PARTIALLY VERIFIED": "partial", "UNSOLVED": "unsolved"}
+
+# Plugin name -> (title, what it did). Keyed plugins are handled in describe_step().
+SIMPLE_STEPS = {
+    "Hexadecimal": ("Hex decoding", "Turned each pair of hex digits (0-9, a-f) back into one character."),
+    "Base64": ("Base64 decoding", "Turned Base64 text (A-Z, a-z, 0-9, + and /) back into the original bytes."),
+    "Base32": ("Base32 decoding", "Turned Base32 text (A-Z and 2-7) back into the original bytes."),
+    "Base58": ("Base58 decoding", "Turned Base58 text (the Bitcoin alphabet) back into the original bytes."),
+    "Base85": ("Base85 decoding", "Turned Base85 text back into the original bytes."),
+    "Binary": ("Binary decoding", "Read every group of 8 bits (0s and 1s) as one character."),
+    "Octal": ("Octal decoding", "Read each base-8 number as one character."),
+    "Decimal": ("Decimal decoding", "Read each number from 0 to 255 as one character."),
+    "URL encoding": ("URL decoding", "Replaced %XX codes with the characters they stand for."),
+    "HTML entities": ("HTML entity decoding", "Replaced codes such as &#123; with the real characters."),
+    "Morse code": ("Morse code", "Read the dots and dashes as letters and digits."),
+    "Reverse": ("Reversed text", "Read the text backwards."),
+    "Base64 + decompress": ("Base64 decoding and decompression", "Decoded the Base64, then unpacked the gzip or zlib data inside."),
+    "Hex + decompress": ("Hex decoding and decompression", "Decoded the hex, then unpacked the gzip or zlib data inside."),
+    "Atbash": ("Atbash cipher", "Swapped each letter with its mirror in the alphabet (A and Z, B and Y, and so on)."),
+}
+
+
+def flag_pattern(prefix):
+    """Turn an optional prefix such as 'CTF{' into a search pattern."""
+    prefix = (prefix or "").strip()
+    if not prefix:
+        return DEFAULT_FLAG_PATTERN
+    if not prefix.endswith("{"):
+        prefix += "{"
+    return re.escape(prefix) + r"[^}]*\}"
+
+
+def full_text(data):
+    """The complete answer: text when readable, otherwise hexadecimal."""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.hex()
+
+
+def preview(data):
+    """Readable, shortened view of a step's output."""
+    if isinstance(data, bytes):
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            return f"{len(data)} bytes of binary data"
+    else:
+        text = data
+    if len(text) > PREVIEW_CHARS:
+        return text[:PREVIEW_CHARS] + " …"
+    return text
+
+
+def describe_step(name, params):
+    """Return (title, explanation) in plain words for one engine step."""
+    if name in SIMPLE_STEPS:
+        return SIMPLE_STEPS[name]
+
+    if name.startswith("Caesar"):
+        shift = params.get("shift", "?")
+        title = "ROT13 (Caesar shift 13)" if shift == 13 else f"Caesar cipher, shift {shift}"
+        return title, f"Moved every letter back {shift} places in the alphabet. The shift was found by trying all 25."
+
+    if name.startswith("Affine"):
+        a, b = params.get("a", "?"), params.get("b", "?")
+        return (f"Affine cipher, a = {a}, b = {b}",
+                "Undid the letter formula a·x + b (mod 26). The key was found by trying every possible key.")
+
+    if name.startswith("Vigenere"):
+        key = params.get("key", "?")
+        return (f"Vigenère cipher, key {key}",
+                "Found the key length from repeated letter patterns, then each key letter from English letter frequencies.")
+
+    if "Substitution" in name:
+        return ("Substitution cipher",
+                "Each letter had been swapped for another. The mapping was improved step by step until the text read as English.")
+
+    if name.startswith("XOR known-plaintext"):
+        key = params.get("key_hex", "?")
+        return (f"XOR cipher, key {key} (hex)",
+                "The text starts with a known flag prefix, which reveals the key directly.")
+
+    if "XOR" in name:
+        key = params.get("key_hex", "?")
+        return (f"XOR cipher, key {key} (hex)", "Found the repeating key from byte statistics.")
+
+    return name, "Applied this step."
+
+
+def plain_encryption_note(text):
+    """Explain random-looking data in plain words, or return None."""
+    hint = modern_encryption_hint(text)
+    if not hint:
+        return None
+    note = ("This looks like modern encryption, such as AES. "
+            "It can't be turned back into the message without the secret key.")
+    if any("repeated" in line for line in hint):
+        note += (" Some parts repeat, which suggests it was used in a weak way, "
+                 "but that still doesn't reveal the message.")
+    return note + " If the challenge came with other files, look there for the key."
+
+
+def _rerun_outputs(original_text, steps):
+    """Apply each step again from the input and collect every output."""
+    outputs = []
+    current = original_text
+    for step in steps:
+        if current is None or step.plugin_object is None:
+            outputs.append(None)
+            continue
+        out = step.plugin_object.apply(current)
+        if isinstance(out, str):
+            out = out.encode("utf-8")
+        outputs.append(out)
+        try:
+            current = out.decode("utf-8")
+        except UnicodeDecodeError:
+            current = None
+    return outputs
+
+
+def _result(status, answer=None, steps=None, note=None, method=None):
+    title, text = STATUS_TEXT[status]
+    return {
+        "status": status,
+        "status_title": title,
+        "status_text": text,
+        "answer": answer,
+        "method": method,
+        "steps": steps or [],
+        "note": note,
+    }
+
+
+def _solve_rsa(text, pattern):
+    for row in solve_rsa(text):
+        if row["plaintext"] is None:
+            continue
+        answer = full_text(row["plaintext"])
+        status = "verified" if re.search(pattern, answer) else "partial"
+        step = {
+            "title": f"RSA weakness: {row['check'].lower()}",
+            "how": row["detail"][0].upper() + row["detail"][1:] + ".",
+            "output": preview(row["plaintext"]),
+        }
+        return _result(status, answer, [step], method="RSA")
+    return _result(
+        "unsolved",
+        note="This looks like RSA, but none of the known weaknesses applied. "
+             "Correctly generated RSA cannot be broken without the private key.",
+        method="RSA",
+    )
+
+
+def _looks_like_digest(text):
+    """A hex string of hash length whose bytes are not readable text."""
+    formats = identify_hash(text)
+    if not formats or formats[0] in ("bcrypt", "Argon2id", "Argon2i", "Argon2d"):
+        return formats
+    try:
+        raw = bytes.fromhex(text)
+    except ValueError:
+        return []
+    printable = sum(32 <= b <= 126 for b in raw) / max(len(raw), 1)
+    return formats if printable < 0.9 else []
+
+
+def _solve_hash(text, formats):
+    if formats[0] in ("bcrypt", "Argon2id", "Argon2i", "Argon2d"):
+        return _result(
+            "unsolved",
+            note="This is a password hash that is designed to be slow to check. "
+                 "Hashes cannot be turned back into the password, so it can't be recovered here.",
+            method="Hash",
+        )
+    result = crack_raw_digest(text)
+    if not result["matched"]:
+        return None
+    steps = [
+        {"title": f"Hash identified: {', '.join(formats)}",
+         "how": f"{len(text)} hex characters is the length of this hash type.",
+         "output": text},
+        {"title": "Common password matched",
+         "how": f"A hash cannot be reversed, so common passwords were hashed with {result['algorithm']} "
+                "until one gave exactly this value.",
+         "output": result["candidate"]},
+    ]
+    return _result("verified", result["candidate"], steps, method="Hash")
+
+
+def solve_for_people(text, flag_prefix=None):
+    """Main entry point for the simple page."""
+    started = time.monotonic()
+    text = (text or "").strip()
+    pattern = flag_pattern(flag_prefix)
+
+    if looks_like_rsa(text):
+        result = _solve_rsa(text, pattern)
+    else:
+        result = None
+        formats = _looks_like_digest(text)
+        if formats:
+            result = _solve_hash(text, formats)
+        if result is None:
+            result = _solve_chain(text, pattern)
+
+    result["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+    return result
+
+
+def _solve_chain(text, pattern):
+    report = run_search(text, max_depth=4, max_states=2000, time_budget=10, flag_pattern=pattern)
+    best = report["results"][0] if report["results"] else None
+
+    if best is None or best.status == "UNSOLVED" or not best.steps:
+        if is_likely_english_plaintext(text.encode("utf-8")):
+            return _result(
+                "unsolved",
+                note="This already reads as plain English, so there was nothing to decode.",
+            )
+        note = plain_encryption_note(text) or (
+            "Try setting the flag format under Options, or check that the whole challenge was pasted."
+        )
+        return _result("unsolved", note=note)
+
+    outputs = _rerun_outputs(text, best.steps)
+    steps = []
+    for step, out in zip(best.steps, outputs):
+        title, how = describe_step(step.plugin, step.params or {})
+        steps.append({"title": title, "how": how, "output": preview(out if out is not None else best.data)})
+
+    return _result(STATUS_ID[best.status], full_text(best.data), steps)

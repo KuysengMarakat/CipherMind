@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" style="color-scheme: dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CipherMind</title>
+    <meta name="description" content="Paste a CTF challenge and get the answer, plus how it was found." />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#171a21" />
+    <link rel="icon" href="/workbench/assets/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/workbench/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/workbench/assets/fonts/atkinson-hyperlegible-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#input">Skip to the challenge box</a>
+
+    <header class="top">
+      <a class="brand" href="/" aria-label="CipherMind home">
+        <svg class="brand-mark" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+          <path class="bm-rail" d="M11 5.5v11" />
+          <circle class="bm-node" cx="11" cy="4" r="2.4" />
+          <circle class="bm-node" cx="11" cy="11" r="2.4" />
+          <circle class="bm-end" cx="11" cy="18" r="2.9" />
+        </svg>
+        <span translate="no">CipherMind</span>
+      </a>
+      <a class="quiet-link" href="/workbench/">Advanced workbench</a>
+    </header>
+
+    <main class="page">
+      <form class="ask" id="ask" novalidate>
+        <h1>Paste a challenge. Get the answer and how it was found.</h1>
+        <p class="lede">
+          CipherMind works out which encodings and ciphers were used, in what order, and undoes them.
+          You don’t need to know what it is.
+        </p>
+
+        <label class="field-label" for="input">Challenge</label>
+        <textarea
+          id="input"
+          name="challenge"
+          class="input"
+          rows="7"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          placeholder="Paste ciphertext, an encoded string, a hash, or RSA values (n, e, c)…"
+        ></textarea>
+        <p class="field-error" id="input-error" role="alert" hidden></p>
+
+        <div class="actions">
+          <details class="options" id="options">
+            <summary>
+              <svg class="chevron" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3.5 8.5 7 5 10.5" /></svg>
+              Options
+            </summary>
+            <div class="options-body">
+              <label class="field-label" for="flag">Flag starts with</label>
+              <input id="flag" name="flag_prefix" class="flag" type="text" spellcheck="false" autocomplete="off" placeholder="CTF{…" />
+              <p class="hint">Leave empty to detect CTF{, flag{, picoCTF{, HTB{ and THM{ automatically.</p>
+            </div>
+          </details>
+
+          <div class="buttons">
+            <button type="button" class="btn-text" id="example">Try an example</button>
+            <button type="submit" class="btn-primary" id="solve">
+              <span class="btn-label">Solve</span>
+            </button>
+          </div>
+        </div>
+        <p class="shortcut">or press <kbd>Ctrl</kbd> + <kbd>Enter</kbd></p>
+      </form>
+
+      <p class="working" id="working" role="status" hidden>Working on it. Some ciphers take a few seconds…</p>
+      <p class="request-error" id="request-error" role="alert" hidden></p>
+
+      <section class="result" id="result" aria-labelledby="status-title" hidden>
+        <div class="status" id="status">
+          <svg class="status-icon" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path id="status-icon-path" d="" /></svg>
+          <div>
+            <h2 id="status-title"></h2>
+            <p class="status-text" id="status-text"></p>
+          </div>
+        </div>
+
+        <div class="answer" id="answer-block" hidden>
+          <div class="answer-head">
+            <h3 class="answer-label">Answer</h3>
+            <button type="button" class="btn-small" id="copy">
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="4.5" y="4.5" width="7.5" height="7.5" rx="1.5" /><path d="M9.5 4.5V3a1.5 1.5 0 0 0-1.5-1.5H3A1.5 1.5 0 0 0 1.5 3v5A1.5 1.5 0 0 0 3 9.5h1.5" /></svg>
+              <span id="copy-label">Copy</span>
+            </button>
+          </div>
+          <output class="answer-text" id="answer"></output>
+        </div>
+
+        <div class="how" id="how-block" hidden>
+          <h3 class="how-title">How it was found</h3>
+          <ol class="trail" id="trail"></ol>
+        </div>
+
+        <p class="note" id="note" hidden></p>
+      </section>
+    </main>
+
+    <noscript><p class="noscript">CipherMind needs JavaScript turned on in your browser.</p></noscript>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
