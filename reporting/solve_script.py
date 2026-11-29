@@ -123,6 +123,8 @@ def step_code(step):
         "URL encoding": 'urllib.parse.unquote(text.replace("+", " "))',
         "HTML entities": "html.unescape(text)",
         "Reverse": "text[::-1]",
+        "Base64 + decompress": 'zlib.decompress(base64.b64decode("".join(text.split()) + "=" * (-len("".join(text.split())) % 4)), 47).decode("utf-8")',
+        "Hex + decompress": 'zlib.decompress(bytes.fromhex("".join(text.split())), 47).decode("utf-8")',
     }
 
     if name in simple:
@@ -165,6 +167,7 @@ def build_solve_script(original_text, steps):
         "import base64",
         "import html",
         "import urllib.parse",
+        "import zlib",
     ]
     for helper in helpers:
         script.append(HELPERS[helper].rstrip())

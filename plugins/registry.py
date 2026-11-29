@@ -12,6 +12,9 @@ from plugins.extra_encoding_plugins import (
 # Import classical cipher plugins
 from plugins.atbash_plugin import AtbashPlugin
 from plugins.reverse_plugin import ReversePlugin
+from plugins.compression_plugins import (
+    Base64DecompressPlugin, HexDecompressPlugin
+)
 from plugins.caesar_plugin import create_caesar_plugins
 from plugins.affine_plugin import create_affine_plugins
 
@@ -28,6 +31,8 @@ def create_default_plugins():
 
         # Encoding
         Base64Plugin(),
+        Base64DecompressPlugin(),
+        HexDecompressPlugin(),
         HexPlugin(),
         BinaryPlugin(),
         Base32Plugin(),

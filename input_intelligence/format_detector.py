@@ -37,6 +37,7 @@ FILE_SIGNATURES = [
     ("PDF", b"%PDF-"),
 
     ("ZIP", b"PK\x03\x04"),
+    ("GZIP", b"\x1f\x8b"),
 
 ]
 
