@@ -21,6 +21,7 @@ from plugins.affine_plugin import create_affine_plugins
 # Import automatic attack plugins
 from plugins.vigenere_attack_plugin import VigenereAttackPlugin
 from plugins.xor_attack_plugin import XorAttackPlugin
+from plugins.xor_flag_plugin import XorFlagPlugin
 from plugins.substitution_attack_plugin import SubstitutionAttackPlugin
 
 
@@ -50,6 +51,7 @@ def create_default_plugins():
 
         # Automatic attacks
         VigenereAttackPlugin(),
+        XorFlagPlugin(),
         XorAttackPlugin(),
         SubstitutionAttackPlugin()
 

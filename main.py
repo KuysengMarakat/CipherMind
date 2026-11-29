@@ -432,13 +432,15 @@ def detect_and_display_hash(
             print("Tip               : Supply a suitable local wordlist with --hash-wordlist.")
         else:
             print("Tip               : Try a larger CTF wordlist with --hash-wordlist.")
-            print("Override           : Use --force-cryptanalysis if this is hexadecimal-encoded data, not a hash.")
 
     print("\nNote: Dictionary auditing only tests supplied candidates. A miss does not prove the hash is unrecoverable.")
 
-    # Random bytes of hash length could also be encrypted data.
+    # A raw hex value of hash length may not be a hash at all (for
+    # example an XOR-encrypted flag). After a miss, keep going with
+    # the normal cryptanalysis instead of stopping here.
     if not result["matched"] and not is_password_hash:
-        display_encryption_hint(data)
+        print("\nNo password matched, so it may not be a hash. Continuing with general cryptanalysis...")
+        return False
     return True
 
 
