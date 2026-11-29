@@ -115,6 +115,20 @@ commands.
 
 ---
 
+## Web interface
+
+CipherMind also has a browser interface that talks to this same engine. Run the
+web server (standard library only — no extra install):
+
+```bash
+python3 backend/server.py        # then open http://localhost:8000
+```
+
+Paste a challenge in the page and it is solved by the Python engine (the status
+pill shows "Engine connected"). The browser UI also works on its own, without the
+server, using a built-in JavaScript version of the operations. For local use and
+demos; it is not meant to be exposed on the public internet.
+
 ## Testing
 
 ```bash
