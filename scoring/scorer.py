@@ -87,6 +87,12 @@ def calculate_quality_score(
 
             total_weight += 0.50
 
+    elif QUADGRAM_SCORES:
+        # Fewer than 4 letters: there is no English evidence, so this part
+        # counts as zero instead of being skipped. Otherwise tiny outputs
+        # such as "I':" (one real word, all printable) scored a perfect 1.0.
+        total_weight += 0.50
+
     # Calculate final normalized quality
     return total_score / total_weight
 

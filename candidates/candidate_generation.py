@@ -262,7 +262,10 @@ class CandidateGenerator:
 
             if input_mode in self.ENCODED_MODES:
 
-                if plugin_mode != input_mode:
+                # Base58 and Base85 text is often also valid Base64, and the
+                # mode check prefers Base64, so always try these two decoders
+                # as well. (Only two cheap decoders, so the search stays small.)
+                if plugin_mode != input_mode and plugin_mode not in ("base58", "base85"):
                     continue
 
             else:

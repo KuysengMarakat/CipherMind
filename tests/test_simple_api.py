@@ -35,7 +35,11 @@ class SimpleApiTests(unittest.TestCase):
         self.assertEqual(result["answer"], long_flag)
 
     def test_aes_note_is_plain_language(self):
-        result = solve_for_people(open("demo/aes_ecb.txt").read())
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+        encryptor = Cipher(algorithms.AES(b"YELLOW SUBMARINE"), modes.ECB()).encryptor()
+        ciphertext = encryptor.update(b"SIXTEEN BYTE MSG" * 4) + encryptor.finalize()
+        result = solve_for_people(ciphertext.hex())
         self.assertIn("secret key", result["note"])
         for jargon in ("(s)", "ECB", "IV", "16-byte"):
             self.assertNotIn(jargon, result["note"])
@@ -50,6 +54,15 @@ class SimpleApiTests(unittest.TestCase):
         self.assertEqual(result["status"], "unsolved")
         self.assertIsNone(result["answer"])
         self.assertTrue(result["note"])
+
+    def test_short_clean_decodes_are_shown(self):
+        # A keyless decode of a short word is trustworthy, not "not solved".
+        for text, answer in [("48656c6c6f", "Hello"), ("SGVsbG8=", "Hello"),
+                             ("01001000 01101001", "Hi")]:
+            with self.subTest(text=text):
+                result = solve_for_people(text)
+                self.assertEqual(result["status"], "partial")
+                self.assertEqual(result["answer"], answer)
 
     def test_flag_prefix_option(self):
         self.assertEqual(flag_pattern("HTB{"), r"HTB\{[^}]*\}")

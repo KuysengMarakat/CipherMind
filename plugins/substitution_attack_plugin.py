@@ -20,14 +20,15 @@ class SubstitutionAttackPlugin(Plugin):
     MIN_LETTERS = 30
 
     # Initialize the plugin.
-    # Measured on test texts: 1 round recovered only ~40%; 30 rounds
-    # with up to 5 restarts recovered ~99.6%. Restarts stop early as
-    # soon as the text reads like English (see recover_substitution).
+    # Measured on the benchmark: 1 round recovered only ~40%; 30 rounds
+    # with up to 12 restarts recovered every test paragraph fully.
+    # Restarts stop early as soon as the text reads like English
+    # (see recover_substitution), so easy texts stay fast.
 
     def __init__(
         self,
         max_rounds=30,
-        restarts=5,
+        restarts=12,
         max_input_chars=1200
     ):
 

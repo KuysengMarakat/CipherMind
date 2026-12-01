@@ -10,7 +10,98 @@ from classical.xor_analysis import (
 )
 
 # Import CipherMind scoring system
-from scoring.scorer import analyze_candidate
+from scoring.scorer import analyze_candidate, QUADGRAM_SCORES, FLOOR_SCORE
+
+from scoring.quadgram_score import calculate_quadgram_score
+
+
+# How often each letter appears in English text (a..z), plus the space,
+# which is the most common character of all.
+LETTER_FREQ = [
+    0.0651, 0.0124, 0.0217, 0.0349, 0.1041, 0.0198, 0.0158, 0.0493, 0.0558,
+    0.0009, 0.0050, 0.0331, 0.0202, 0.0564, 0.0596, 0.0137, 0.0009, 0.0497,
+    0.0515, 0.0729, 0.0225, 0.0082, 0.0171, 0.0014, 0.0145, 0.0007,
+]
+SPACE_FREQ = 0.1918
+
+
+def column_english_score(data):
+    """Score one column by how English its characters are (space included).
+
+    Letters score by their English frequency and spaces score highest, so a
+    key byte that turns letters into digits and symbols (a common wrong
+    answer) loses to the right one. Unprintable bytes are penalised.
+    """
+    score = 0.0
+    for b in data:
+        if b == 32:
+            score += SPACE_FREQ
+        elif 97 <= b <= 122:
+            score += LETTER_FREQ[b - 97]
+        elif 65 <= b <= 90:
+            # English text is mostly lowercase. A key byte that is off by
+            # one bit only swaps letter case, so prefer the lowercase one.
+            score += LETTER_FREQ[b - 65] * 0.6
+        elif 33 <= b <= 126 or b in (9, 10, 13):
+            score += 0.002
+        else:
+            score -= 0.5
+    return score
+
+
+def best_key_byte(column):
+    """The key byte that makes this column read most like English text."""
+    return max(range(256), key=lambda k: column_english_score(bytes(c ^ k for c in column)))
+
+
+def xor_text_fitness(plaintext):
+    """English-likeness of a whole decryption (higher is better).
+
+    Quadgram score of the letters, minus penalties for bytes that are not
+    printable and for bytes that are not letters or spaces, so readable
+    text wins over symbol-heavy junk with English-looking fragments.
+    """
+    size = max(len(plaintext), 1)
+    printable = sum(32 <= b <= 126 or b in (9, 10, 13) for b in plaintext)
+    # Letters and spaces make up most of real English text.
+    wordlike = sum(b == 32 or 65 <= b <= 90 or 97 <= b <= 122 for b in plaintext)
+    quadgram = calculate_quadgram_score(plaintext, QUADGRAM_SCORES, FLOOR_SCORE)
+    if quadgram is None:
+        quadgram = FLOOR_SCORE
+    return quadgram - 10 * (1 - printable / size) - 4 * (1 - wordlike / size)
+
+
+def refine_xor_key(ciphertext, key, rounds=2):
+    """
+    Improve a repeating XOR key by hill climbing (like Vigenere).
+
+    Per-column letter statistics are unreliable on short text, so for each
+    key position try every byte that keeps that column printable, and keep
+    the one that makes the whole decryption read most like English.
+    """
+    sample = ciphertext[:400]
+    key = list(key)
+    best = xor_text_fitness(xor_decrypt(sample, bytes(key)))
+
+    for _ in range(rounds):
+        improved = False
+        for position in range(len(key)):
+            column = sample[position::len(key)]
+            for value in range(256):
+                if value == key[position]:
+                    continue
+                # Skip bytes that would make this column unreadable.
+                if not all(32 <= c ^ value <= 126 or c ^ value in (9, 10, 13) for c in column):
+                    continue
+                trial = key.copy()
+                trial[position] = value
+                score = xor_text_fitness(xor_decrypt(sample, bytes(trial)))
+                if score > best:
+                    best, key, improved = score, trial, True
+        if not improved:
+            break
+
+    return bytes(key)
 
 
 # ==========================================
@@ -166,20 +257,11 @@ def recover_repeating_xor_key(ciphertext, key_length):
 
         group = ciphertext[position::key_length]
 
-        candidates = analyze_single_byte_xor(
-            group,
-            top_n=1
-        )
+        # Pick the byte that makes this column most English-like
+        key_values.append(best_key_byte(group))
 
-        if not candidates:
-            raise ValueError("Unable to recover XOR key byte")
-
-        best_candidate = candidates[0]
-
-        key_values.append(best_candidate["key"])
-
-    # Reconstruct the complete key
-    recovered_key = bytes(key_values)
+    # Reconstruct the complete key, then refine it on the whole text
+    recovered_key = refine_xor_key(ciphertext, bytes(key_values))
 
     # Normalize repeated key
     key = normalize_repeating_key(recovered_key)
@@ -283,9 +365,10 @@ def analyze_repeating_key_xor(
             quadgram = float("-inf")
 
         return (
-            candidate["quality_score"],
+            round(candidate["quality_score"], 3),
             candidate["printable_ratio"],
             quadgram,
+            -candidate["key_length"],  # on a tie, the shorter key wins
             -candidate["distance"]
         )
 

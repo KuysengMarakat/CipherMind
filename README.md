@@ -34,7 +34,6 @@ frontend/            Advanced browser workbench (at /workbench/)
 backend/             Web server connecting both pages to the engine
 tests/               Automated unit tests
 benchmark/           Challenge set, runner and results
-demo/                Demo guide, self-test inputs, sample challenges
 docs/                Project guide, final report, crypto notes
 data/                English word and quadgram lists
 ```

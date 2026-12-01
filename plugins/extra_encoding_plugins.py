@@ -40,7 +40,7 @@ class DecoderPlugin(Plugin):
 
         candidate = state.strip()
 
-        if len(candidate) < 8:
+        if len(candidate) < 6:
             return False
 
         # Base58 validation.

@@ -1,12 +1,12 @@
 # CipherMind benchmark results
 
-Challenges: 76.  Solved: 71 (93.4%).
+Challenges: 76.  Solved: 76 (100.0%).
 
 | Category | Solved | Total | Solve rate | Avg time (s) |
 |----------|-------:|------:|-----------:|-------------:|
-| classical | 16 | 21 | 76% | 1.12 |
+| classical | 21 | 21 | 100% | 0.66 |
 | encoding | 32 | 32 | 100% | 0.00 |
-| multi_layer | 12 | 12 | 100% | 0.01 |
+| multi_layer | 12 | 12 | 100% | 0.03 |
 | rsa | 9 | 9 | 100% | 0.07 |
 | rsa_strong (success = correctly NOT solved) | 2 | 2 | 100% | 0.05 |
 

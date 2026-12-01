@@ -142,11 +142,12 @@ def recover_substitution(
     max_rounds=10,
     restarts=5,
     random_swaps=5,
-    good_enough=-4.5
+    good_enough=-4.35
 ):
     # good_enough: stop early once a key gives text whose average
     # quadgram score is at least this high. Real English scores about
-    # -4.1 on our data; wrong keys score about -5.5 or lower.
+    # -4.1 on our data; nearly-right keys score around -4.4 to -4.5,
+    # so the bar sits just below real English.
 
     if not isinstance(ciphertext, str):
         raise TypeError("Ciphertext must be text")

@@ -371,7 +371,7 @@ def decode_possible_formats(data):
         if name == "Base58":
 
             if (
-                len(source) < 8
+                len(source) < 6
                 or any(char.isspace() for char in source)
                 or not BASE58_PATTERN.fullmatch(source)
             ):
@@ -382,7 +382,7 @@ def decode_possible_formats(data):
         if name == "Base85":
 
             if (
-                len(source) < 8
+                len(source) < 6
                 or any(char.isspace() for char in source)
                 or source.isalpha()
                 or not BASE85_PATTERN.fullmatch(source)
@@ -404,7 +404,7 @@ def decode_possible_formats(data):
             if not is_plausible_payload(decoded):
                 continue
 
-            if len(source) >= 8:
+            if len(source) >= 6:
                 candidates[name] = decoded
 
         except (ValueError, TypeError, UnicodeError):

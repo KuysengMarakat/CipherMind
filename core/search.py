@@ -12,7 +12,7 @@ from scoring.scorer import analyze_candidate
 from scoring.plaintext_detection import is_likely_english_plaintext
 from validation.input import validate_input
 
-from validation.status import get_status, UNSOLVED
+from validation.status import get_status, PARTIALLY_VERIFIED, UNSOLVED
 
 
 # ==========================================
@@ -83,10 +83,11 @@ def _result_order(item):
     """
     Sort key for final results.
 
-    A result that matched the flag pattern is proven correct,
-    so it always comes first. Other results follow by quality.
+    A result that matched the flag pattern is proven correct, so it
+    always comes first, then readable (partially verified) results,
+    then the rest by quality.
     """
-    return (item.verified,) + _rank_values(item.scores)
+    return (item.verified, item.status == PARTIALLY_VERIFIED) + _rank_values(item.scores)
 
 
 def _plugin_params(plugin):
@@ -153,7 +154,8 @@ def _label_results(results, original_text):
                 reproduced = False
 
         item.status = get_status(
-            item.data, item.scores, item.verified, reproduced
+            item.data, item.scores, item.verified, reproduced,
+            step_names=[step.plugin for step in item.steps],
         )
 
 

@@ -14,6 +14,7 @@ MIN_PRINTABLE_RATIO = 0.95
 MIN_WORD_SCORE = 0.60
 MIN_QUALITY_SCORE = 0.75
 MIN_QUADGRAM_SCORE = -7.0
+MIN_LETTER_SPACE_RATIO = 0.75
 
 
 # ==========================================
@@ -66,6 +67,12 @@ def is_likely_english_plaintext(data, scores=None):
         return False
 
     if len(words) < MIN_WORD_COUNT:
+        return False
+
+    # Real English is mostly letters and spaces. Junk that happens to
+    # contain English-looking letter fragments is mostly symbols.
+    letters_and_spaces = sum(ch.isalpha() or ch == " " for ch in text)
+    if letters_and_spaces / len(text) < MIN_LETTER_SPACE_RATIO:
         return False
 
     # STEP 6: Calculate scoring measurements.

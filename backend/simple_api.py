@@ -15,6 +15,7 @@ from modern.hash_cracking import crack_raw_digest
 from modern.hash_identifier import identify_hash
 from modern.rsa_solver import looks_like_rsa, solve_rsa
 from scoring.plaintext_detection import is_likely_english_plaintext
+from scoring.word_score import calculate_word_score
 
 DEFAULT_FLAG_PATTERN = r"(?i)\b(?:flag|ctf|[a-z]+ctf|htb|thm)\{[^{}]+\}"
 
@@ -238,11 +239,63 @@ def solve_for_people(text, flag_prefix=None):
     return result
 
 
+SHORT_TEXT_NOTE = "This is the most likely answer, but the text is short, so it can't be completely sure."
+
+
+def clear_short_winner(results):
+    """
+    True when the top result of a short text is made of real words and
+    clearly beats the next guess (for example "Hello" from a Caesar shift).
+    Short text is too short for the full English test, but a clear winner
+    made of dictionary words is still the most likely answer.
+    """
+    if not results or not results[0].steps or results[0].text is None:
+        return False
+    best = results[0]
+    scores = best.scores
+    letters = sum(ch.isalpha() for ch in best.text)
+    runner_up = results[1].quality if len(results) > 1 else 0.0
+    return (
+        letters >= 3
+        and scores.get("word_score", 0.0) >= 0.99
+        and scores.get("printable_ratio", 0.0) >= 0.95
+        and best.quality - runner_up >= 0.15
+    )
+
+
+def already_plain_text(text):
+    """True when the input is already readable English (long or short)."""
+    data = text.encode("utf-8")
+    if is_likely_english_plaintext(data):
+        return True
+    # Short input made only of real words, such as "dog" or "hello there".
+    letters = sum(ch.isalpha() for ch in text)
+    return letters >= 2 and calculate_word_score(data) >= 0.99
+
+
 def _solve_chain(text, pattern):
+    flag = re.search(pattern, text)
+    if flag and flag.group(0) == text.strip():
+        return _result(
+            "unsolved",
+            note="This is already a flag, so there was nothing to decode.",
+        )
+
+    if already_plain_text(text):
+        return _result(
+            "unsolved",
+            note="This already reads as plain English, so there was nothing to decode.",
+        )
+
     report = run_search(text, max_depth=4, max_states=2000, time_budget=10, flag_pattern=pattern)
     best = report["results"][0] if report["results"] else None
+    short_winner = (
+        best is not None
+        and best.status == "UNSOLVED"
+        and clear_short_winner(report["results"])
+    )
 
-    if best is None or best.status == "UNSOLVED" or not best.steps:
+    if best is None or not best.steps or (best.status == "UNSOLVED" and not short_winner):
         if is_likely_english_plaintext(text.encode("utf-8")):
             return _result(
                 "unsolved",
@@ -258,5 +311,10 @@ def _solve_chain(text, pattern):
     for step, out in zip(best.steps, outputs):
         title, how = describe_step(step.plugin, step.params or {})
         steps.append({"title": title, "how": how, "output": preview(out if out is not None else best.data)})
+
+    if short_winner:
+        result = _result("partial", full_text(best.data), steps)
+        result["status_text"] = SHORT_TEXT_NOTE
+        return result
 
     return _result(STATUS_ID[best.status], full_text(best.data), steps)

@@ -74,7 +74,6 @@ flows through the system, and where to start reading.
 |---|---|
 | `tests/` | Automated unit tests (`python3 -m unittest discover -s tests`) |
 | `benchmark/` | Generated challenge set, runner, and results table |
-| `demo/` | Demo guide, self-test sheet, and sample challenge files |
 | `docs/` | This guide, the final report, and notes on modern cryptography |
 | `scripts/manual_checks/` | Older print-style check scripts, kept for reference (not part of the tests) |
 | `data/` | English quadgram and word lists used for scoring |
