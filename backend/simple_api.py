@@ -23,7 +23,7 @@ PREVIEW_CHARS = 240
 
 STATUS_TEXT = {
     "verified": ("Solved", "The flag format matched, and every step was checked again from the start."),
-    "partial": ("Probably solved", "The result reads like English, but there is no flag format to prove it."),
+    "partial": ("Probably solved", "This is a clean, readable result. There is no flag format to check it against, so it is marked as probably correct."),
     "unsolved": ("Not solved", "None of the methods produced a convincing result."),
 }
 

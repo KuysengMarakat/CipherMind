@@ -64,6 +64,26 @@ class SimpleApiTests(unittest.TestCase):
                 self.assertEqual(result["status"], "partial")
                 self.assertEqual(result["answer"], answer)
 
+    def test_any_answer_not_only_flags(self):
+        # Names, passwords and IDs are not dictionary words, but a clean
+        # keyless decode of them is still the answer.
+        import base64
+
+        for plain in ("Vathanak", "x9Kq!2zP", "Student-2026-042"):
+            for encoded in (base64.b32encode(plain.encode()).decode(), plain.encode().hex()):
+                with self.subTest(plain=plain, encoded=encoded):
+                    result = solve_for_people(encoded)
+                    self.assertEqual(result["answer"], plain)
+                    self.assertEqual(result["status"], "partial")
+
+    def test_middle_layer_is_not_the_answer(self):
+        # hex of Base64: the Base64 text is a middle layer, keep decoding.
+        import base64
+
+        result = solve_for_people(base64.b64encode(b"Vathanak").hex())
+        self.assertEqual(result["answer"], "Vathanak")
+        self.assertEqual(len(result["steps"]), 2)
+
     def test_flag_prefix_option(self):
         self.assertEqual(flag_pattern("HTB{"), r"HTB\{[^}]*\}")
         self.assertEqual(flag_pattern("HTB"), r"HTB\{[^}]*\}")
