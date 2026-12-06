@@ -22,21 +22,16 @@
   <text class="t" x="160" y="45">Command line</text>
   <text class="s" x="160" y="64">python3 main.py</text>
 
-  <rect class="ui" x="320" y="20" width="260" height="58" rx="8"/>
-  <text class="t" x="450" y="45">Simple web page</text>
-  <text class="s" x="450" y="64">webapp/  →  POST /api/solve</text>
-
-  <rect class="ui" x="610" y="20" width="260" height="58" rx="8"/>
-  <text class="t" x="740" y="45">Advanced workbench</text>
-  <text class="s" x="740" y="64">frontend/  →  POST /solve</text>
+  <rect class="ui" x="320" y="20" width="550" height="58" rx="8"/>
+  <text class="t" x="595" y="45">Web page</text>
+  <text class="s" x="595" y="64">webapp/  →  POST /api/solve</text>
 
   <!-- Row 2: local web server -->
   <rect class="box" x="320" y="112" width="550" height="52" rx="8"/>
   <text class="t" x="595" y="135">Local web server (127.0.0.1 only)</text>
-  <text class="s" x="595" y="153">backend/server.py · simple_api.py · engine_api.py</text>
+  <text class="s" x="595" y="153">backend/server.py · backend/simple_api.py</text>
 
-  <line class="line" x1="450" y1="78" x2="450" y2="110"/>
-  <line class="line" x1="740" y1="78" x2="740" y2="110"/>
+  <line class="line" x1="595" y1="78" x2="595" y2="110"/>
   <line class="line" x1="160" y1="78" x2="160" y2="198"/>
   <line class="line" x1="595" y1="164" x2="595" y2="198"/>
 

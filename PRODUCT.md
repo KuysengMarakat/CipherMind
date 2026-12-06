@@ -46,20 +46,19 @@ project demo. Runs on the user's own machine; not deployed publicly.
 - Status labels: Verified, Partially verified, Unsolved.
 - Known limits: very short Vigenère/substitution text, repeating-key XOR without a flag prefix,
   a cipher hidden between two encodings.
-- Two web surfaces: a simple paste-and-solve page (default) and an advanced workbench at
-  `/workbench`.
+- One web surface: a simple paste-and-solve page.
 
 ## Brand Commitments
 
-Name: CipherMind. Existing visual identity in `frontend/` (graphite ground, one periwinkle accent,
+Name: CipherMind. Existing visual identity in `webapp/` (graphite ground, one periwinkle accent,
 green/amber/coral status colours, Atkinson Hyperlegible fonts, rail-and-nodes brand mark). The
 owner wants interfaces that are very simple and uncluttered, in plain words.
 
 ## Evidence on Hand
 
-- Benchmark: `benchmark/results.md` (76 generated challenges, 93.4% solved).
+- Benchmark: `benchmark/results.md` (76 generated challenges, all solved).
 - Tests: `tests/` (automated unit tests).
-- Sample challenges: `demo/`, `frontend/js/examples.js`.
+- Sample challenges: the "Try an example" list in `webapp/app.js`.
 No user testimonials or external usage data exist; do not invent them.
 
 ## Product Principles

@@ -84,6 +84,48 @@ class SimpleApiTests(unittest.TestCase):
         self.assertEqual(result["answer"], "Vathanak")
         self.assertEqual(len(result["steps"]), 2)
 
+    def test_weak_rsa_is_solved(self):
+        import random
+
+        def is_prime(n):
+            if n < 2:
+                return False
+            for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29):
+                if n % p == 0:
+                    return n == p
+            d, s = n - 1, 0
+            while d % 2 == 0:
+                d //= 2
+                s += 1
+            for a in (2, 3, 5, 7, 11, 13, 17, 19, 23):
+                x = pow(a, d, n)
+                if x in (1, n - 1):
+                    continue
+                for _ in range(s - 1):
+                    x = pow(x, 2, n)
+                    if x == n - 1:
+                        break
+                else:
+                    return False
+            return True
+
+        rng = random.Random(3)
+
+        def prime(bits):
+            x = rng.getrandbits(bits) | (1 << (bits - 1)) | 1
+            while not is_prime(x):
+                x += 2
+            return x
+
+        # e = 3 with a short message: m**3 is smaller than n.
+        m = int.from_bytes(b"CTF{web_rsa}", "big")
+        n = prime(512) * prime(512)
+        result = solve_for_people(f"n = {n}\ne = 3\nc = {pow(m, 3, n)}")
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["answer"], "CTF{web_rsa}")
+        self.assertEqual(result["method"], "RSA")
+        self.assertTrue(result["steps"][0]["title"].startswith("RSA weakness"))
+
     def test_flag_prefix_option(self):
         self.assertEqual(flag_pattern("HTB{"), r"HTB\{[^}]*\}")
         self.assertEqual(flag_pattern("HTB"), r"HTB\{[^}]*\}")

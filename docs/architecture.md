@@ -65,9 +65,8 @@ flows through the system, and where to start reading.
 |---|---|
 | `main.py` | Command-line interface and input router |
 | `reporting/` | `solve_script.py` writes a standalone Python solve script |
-| `webapp/` | Simple web page (default at `/`): paste a challenge, see the answer and each method used, in order |
-| `frontend/` | Advanced browser workbench (at `/workbench/`; plain HTML, CSS, JavaScript; no build step) |
-| `backend/` | Standard-library web server: serves both pages; `/api/solve` (simple page, `simple_api.py`) and `/health` + `/solve` (workbench, `engine_api.py`) |
+| `webapp/` | Web page (at `/`): paste a challenge, see the answer and each method used, in order. Plain HTML, CSS and JavaScript; no build step |
+| `backend/` | Standard-library web server: `server.py` serves the page, `POST /api/solve` and `/health`; `simple_api.py` turns engine results into plain-language JSON |
 
 ### Evidence and documentation
 | Folder | Purpose |

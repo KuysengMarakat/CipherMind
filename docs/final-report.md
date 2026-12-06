@@ -27,10 +27,10 @@ unknown input, and CipherMind decides whether it is an encoding, a classical
 cipher, XOR, a password hash, a weak RSA challenge or modern encryption. It then
 searches for the chain of steps that recovers the plaintext, explains each step
 and labels the result honestly as *verified*, *partially verified* or *unsolved*.
-CipherMind can be used from the command line, from a simple web page and from an
-advanced step-by-step workbench. On a seeded benchmark of 76 labelled challenges
-it solves all 76, including correctly refusing the two strong RSA keys it cannot
-break. It is covered by 183 unit tests. CipherMind never pretends to break
+CipherMind can be used from the command line and from a web page. On a seeded
+benchmark of 76 labelled challenges it solves all 76, including correctly
+refusing the two strong RSA keys it cannot break. It is covered by 191 unit
+tests. CipherMind never pretends to break
 properly generated AES or RSA. When it meets such input, it says so.
 
 # I. Introduction / Background
@@ -79,8 +79,7 @@ can be trusted.
    password hashes and common RSA weaknesses.
 5. **Explain every result** with the chain of steps, the keys found and an
    optional standalone solve script.
-6. Provide **three ways to use it**: a command line, a simple web page and an
-   advanced workbench.
+6. Provide **two ways to use it**: a command line and a web page.
 7. **Measure the tool honestly** with unit tests and a labelled benchmark,
    reporting failures as well as successes.
 
@@ -98,22 +97,21 @@ feature: a wrong answer presented confidently is worse than no answer.
 
 ## 2.1 Architecture overview
 
-CipherMind is organised as a small core engine surrounded by plugins and three
-user interfaces (Figure 1). All three interfaces call the same Python engine, so
+CipherMind is organised as a small core engine surrounded by plugins and two
+user interfaces (Figure 1). Both interfaces call the same Python engine, so
 a challenge gives the same answer everywhere. The engine itself does not know how
 any cipher works. It asks plugins whether they apply, runs them, and judges the
 results.
 
-![Figure 1. CipherMind architecture. The three interfaces share one engine; the input router sends each input to the right solver.](images/architecture.svg)
+![Figure 1. CipherMind architecture. Both interfaces share one engine; the input router sends each input to the right solver.](images/architecture.svg)
 
 The main parts are:
 
 | Part | Folder | Responsibility |
 |---|---|---|
 | Command line | `main.py` | Reads pasted input or a file, routes it, prints the report |
-| Web server | `backend/` | Local server for the two web pages (standard library only) |
-| Simple page | `webapp/` | Paste, press Solve, read the answer and steps in plain words |
-| Workbench | `frontend/` | Build and inspect a chain step by step |
+| Web server | `backend/` | Local server for the web page (standard library only) |
+| Web page | `webapp/` | Paste, press Solve, read the answer and steps in plain words |
 | Search engine | `core/` | Bounded beam search over chains of plugins |
 | Input analysis | `input_intelligence/`, `candidates/` | Recognise the input format and pick suitable plugins |
 | Plugins | `plugins/`, `classical/`, `decoders/` | Encodings, classical ciphers, XOR and automatic attacks |
@@ -184,7 +182,7 @@ result therefore gets one of three labels (`validation/status.py`):
 | **PARTIALLY VERIFIED** | The output reads as English, or it came only from keyless decoding (such as hex or Base64) and is clean, readable text that does not look like yet another encoding. No hard check confirms it. |
 | **UNSOLVED** | Neither of the above. The best leads are still shown, clearly marked. |
 
-The same rules drive the web pages, where the labels appear as *Solved*,
+The same rules drive the web page, where the labels appear as *Solved*,
 *Probably solved* and *Not solved*.
 
 # III. Implementation Details
@@ -274,22 +272,20 @@ only, so it cannot be reached from other machines. It serves:
 
 | Address | Purpose |
 |---|---|
-| `/` | Simple page (Figure 4): paste, press Solve, read the result |
-| `/workbench/` | Advanced workbench (Figure 6) |
-| `POST /api/solve` | JSON answer for the simple page (`backend/simple_api.py`) |
-| `POST /solve` | JSON answer for the workbench (`backend/engine_api.py`) |
-| `/health` | Health check used by the workbench |
+| `GET /` | The web page (Figure 4): paste, press Solve, read the result |
+| `POST /api/solve` | Solves one challenge and returns JSON (`backend/simple_api.py`) |
+| `GET /health` | Quick check that the server is running |
 
-The simple page shows only what a user needs: the status in plain words, the
-answer with a Copy button, and each method used, in order, with a one-sentence
+The page shows only what a user needs: the status in plain words, the answer
+with a Copy button, and each method used, in order, with a one-sentence
 explanation and the output of that step. All engine output is inserted as text,
 never as HTML, so a challenge cannot inject code into the page. Requested file
-paths are normalised and checked so that only files inside the two web folders
-can be served.
+paths are resolved and checked with `os.path.commonpath`, so only files inside
+the `webapp/` folder can be served. Input is limited to 1 MB.
 
 ## 3.8 Testing
 
-The project has **183 unit tests**, written with Python's `unittest` framework [18]
+The project has **191 unit tests**, written with Python's `unittest` framework [18]
 (`python3 -m unittest discover -s tests`).
 They cover encoding round-trips, every cipher with known keys, scoring, the
 search engine, status labels, the RSA checks, the AES hint, solve-script
@@ -421,25 +417,20 @@ Start the local server (no extra installation is needed):
 python3 backend/server.py          # then open http://localhost:8000
 ```
 
-On the simple page, paste a challenge and press **Solve** (or Ctrl + Enter). An
+On the page, paste a challenge and press **Solve** (or Ctrl + Enter). An
 optional flag prefix can be set under **Options**. Figure 4 shows the multi-layer
 example: the answer, then each step in order with what it produced. Figure 5
 shows the honest result for AES-encrypted data.
 
-![Figure 4. The simple page solving the hex → Base64 → ROT13 example.](images/web-solved.png){width=56%}
+![Figure 4. The web page solving the hex → Base64 → ROT13 example.](images/web-solved.png){width=56%}
 
 ![Figure 5. AES-encrypted data: CipherMind explains why it stops instead of guessing.](images/web-aes.png){width=60%}
-
-The advanced workbench at `/workbench/` (Figure 6) is for users who want to build
-or inspect a chain one step at a time, compare outputs and export a solve script.
-
-![Figure 6. The advanced workbench: operation library, chain and inspector.](images/workbench.png){width=92%}
 
 ## 4.4 Tests and benchmark
 
 ```bash
 python3 -m compileall -q .                 # syntax check of every file
-python3 -m unittest discover -s tests      # 183 unit tests
+python3 -m unittest discover -s tests      # 191 unit tests
 python3 benchmark/run_benchmark.py         # writes benchmark/results.md and .csv
 ```
 
@@ -456,8 +447,8 @@ CipherMind meets its objectives:
 | Scoring and validation | Done. Three status labels; VERIFIED always needs a hard check and a chain re-run. |
 | Coverage | Done. 12 encodings, 5 classical ciphers, XOR, hash audit, 3 RSA weaknesses, AES-ECB detection. |
 | Explanations | Done. Steps in order with keys, plain-language web page and solve scripts. |
-| Three interfaces | Done. Command line, simple web page and advanced workbench. |
-| Honest measurement | Done. 183 unit tests and a 76-challenge benchmark (100%), with known limits documented. |
+| Two interfaces | Done. Command line and web page, both using the same engine. |
+| Honest measurement | Done. 191 unit tests and a 76-challenge benchmark (100%), with known limits documented. |
 
 The most important design decision was to keep the tool honest. A result is
 called *verified* only when it has been proved, every unsolved case is reported
@@ -482,6 +473,8 @@ as unsolved, and secure cryptography is never presented as broken.
 - Add an educational CBC padding-oracle helper for local practice servers [21].
 - Handle a classical cipher between two encodings, for example by allowing cheap
   classical plugins on encoded-looking data at a higher cost.
+- Add a step-by-step workbench for building and inspecting a chain by hand. An
+  early prototype is kept on the `frontend-workbench` branch of the repository.
 - Extend the benchmark with published educational challenges (picoCTF [2],
   CryptoHack [3]) so results are not limited to self-generated data.
 - Use machine learning to identify classical cipher types before searching

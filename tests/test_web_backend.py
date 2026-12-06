@@ -1,82 +1,153 @@
-"""The web backend bridge returns the frontend's result shape."""
+"""The web server serves the page and solves challenges over HTTP."""
 
-import base64
+import json
+import os
+import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 
-from backend import engine_api
-
-
-def solve_text(text, flag_prefix="CTF{"):
-    return engine_api.solve(
-        base64.b64encode(text.encode()).decode(), flag_prefix=flag_prefix
-    )
+from backend.server import Handler, safe_path
 
 
-class EngineApiTests(unittest.TestCase):
-    def test_multi_layer_is_verified(self):
-        result = solve_text(
-            "5545645465336b3062444e6c4e563877633139774d48457a66513d3d"
+class QuietHandler(Handler):
+    def log_message(self, fmt, *args):
+        pass
+
+
+class WebServerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Port 0 asks the system for any free port.
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def get(self, path):
+        try:
+            with urllib.request.urlopen(self.base + path, timeout=10) as response:
+                return response.status, response.headers.get("Content-Type"), response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers.get("Content-Type"), error.read()
+
+    def post(self, path, payload):
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        request = urllib.request.Request(
+            self.base + path, data=body, headers={"Content-Type": "application/json"}
         )
-        best = result["candidates"][0]
-        self.assertEqual(best["status"], "verified")
-        self.assertEqual(
-            [step["plugin"] for step in best["chain"]],
-            ["Hexadecimal", "Base64", "Caesar (Shift 13)"],
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            raw = error.read()
+            try:
+                return error.code, json.loads(raw)
+            except ValueError:
+                return error.code, {}
+
+    # ---- pages and files ---------------------------------------------
+
+    def test_page_is_served(self):
+        status, content_type, body = self.get("/")
+        self.assertEqual(status, 200)
+        self.assertTrue(content_type.startswith("text/html"))
+        self.assertIn(b"CipherMind", body)
+
+    def test_page_files_are_served(self):
+        for path, kind in [
+            ("/style.css", "text/css"),
+            ("/app.js", "text/javascript"),
+            ("/assets/favicon.svg", "image/svg+xml"),
+            ("/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2", "font/woff2"),
+        ]:
+            with self.subTest(path=path):
+                status, content_type, body = self.get(path)
+                self.assertEqual(status, 200)
+                self.assertTrue(content_type.startswith(kind))
+                self.assertTrue(body)
+
+    def test_health(self):
+        status, _, body = self.get("/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["status"], "ok")
+
+    def test_unknown_page_is_404(self):
+        for path in ("/missing.html", "/workbench/", "/solve"):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path)[0], 404)
+
+    def test_files_outside_webapp_are_not_served(self):
+        for path in ("/../main.py", "/..%2Fmain.py", "/assets/../../README.md"):
+            with self.subTest(path=path):
+                status, _, body = self.get(path)
+                self.assertEqual(status, 404)
+                self.assertNotIn(b"argparse", body)
+
+    # ---- solving -----------------------------------------------------
+
+    def test_solve_multi_layer(self):
+        status, result = self.post(
+            "/api/solve",
+            {"input": "5545645465336b3062444e6c4e563877633139774d48457a66513d3d"},
         )
-        self.assertEqual(
-            base64.b64decode(best["output_b64"]).decode(), "CTF{l4y3r5_0f_c0d3}"
+        self.assertEqual(status, 200)
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["answer"], "CTF{l4y3r5_0f_c0d3}")
+        self.assertEqual(len(result["steps"]), 3)
+
+    def test_solve_with_flag_prefix(self):
+        import base64
+
+        status, result = self.post(
+            "/api/solve",
+            {"input": base64.b64encode(b"HTB{custom_prefix}").decode(), "flag_prefix": "HTB{"},
         )
-        self.assertIn("stop_reason", result["stats"])
+        self.assertEqual(status, 200)
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["answer"], "HTB{custom_prefix}")
 
-    def test_result_shape_has_required_fields(self):
-        best = solve_text("4354467b6865785f666c61677d")["candidates"][0]
-        for field in ("chain", "output_b64", "status", "status_detail", "score"):
-            self.assertIn(field, best)
+    def test_empty_input_is_rejected(self):
+        for payload in ({"input": ""}, {"input": "   "}, {}, {"input": 42}):
+            with self.subTest(payload=payload):
+                status, result = self.post("/api/solve", payload)
+                self.assertEqual(status, 400)
+                self.assertIn("error", result)
 
-    def test_weak_rsa_is_solved(self):
-        import random
+    def test_bad_request_is_rejected(self):
+        for body in (b"not json", b"[1, 2, 3]"):
+            with self.subTest(body=body):
+                status, result = self.post("/api/solve", body)
+                self.assertEqual(status, 400)
+                self.assertIn("error", result)
 
-        def is_prime(n):
-            if n < 2:
-                return False
-            for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29):
-                if n % p == 0:
-                    return n == p
-            d, s = n - 1, 0
-            while d % 2 == 0:
-                d //= 2
-                s += 1
-            for a in (2, 3, 5, 7, 11, 13, 17, 19, 23):
-                x = pow(a, d, n)
-                if x in (1, n - 1):
-                    continue
-                for _ in range(s - 1):
-                    x = pow(x, 2, n)
-                    if x == n - 1:
-                        break
-                else:
-                    return False
-            return True
+    def test_other_post_paths_are_404(self):
+        self.assertEqual(self.post("/solve", {"input": "abc"})[0], 404)
 
-        rng = random.Random(3)
 
-        def prime(bits):
-            x = rng.getrandbits(bits) | (1 << (bits - 1)) | 1
-            while not is_prime(x):
-                x += 2
-            return x
+class SafePathTests(unittest.TestCase):
+    def test_stays_inside_the_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = os.path.join(root, "webapp")
+            sibling = os.path.join(root, "webapp-old")
+            os.makedirs(base)
+            os.makedirs(sibling)
+            open(os.path.join(base, "index.html"), "w").close()
+            open(os.path.join(sibling, "secret.txt"), "w").close()
 
-        m = int.from_bytes(b"CTF{web_rsa}", "big")
-        n = prime(512) * prime(512)
-        text = f"n = {n}\ne = 3\nc = {pow(m, 3, n)}"
-        best = solve_text(text)["candidates"][0]
-        self.assertEqual(best["status"], "verified")
-        self.assertTrue(best["chain"][0]["plugin"].startswith("RSA"))
-
-    def test_flag_pattern_from_prefix(self):
-        self.assertEqual(
-            engine_api.flag_pattern_from_prefix("CTF{"), r"CTF\{[^}]*\}"
-        )
+            real = os.path.realpath(base)
+            self.assertEqual(safe_path("/", base), os.path.join(real, "index.html"))
+            self.assertEqual(safe_path("/style.css", base), os.path.join(real, "style.css"))
+            self.assertIsNone(safe_path("/../secret.txt", base))
+            # A sibling folder whose name starts with "webapp" is still outside.
+            self.assertIsNone(safe_path("/../webapp-old/secret.txt", base))
 
 
 if __name__ == "__main__":

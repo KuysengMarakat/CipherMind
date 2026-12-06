@@ -29,9 +29,8 @@ scoring/             Judges how English-like a result is
 validation/          VERIFIED / PARTIALLY VERIFIED / UNSOLVED rules
 reporting/           Solve-script generator
 decoders/            Encoding helpers
-webapp/              Simple web page: paste, get the answer and how
-frontend/            Advanced browser workbench (at /workbench/)
-backend/             Web server connecting both pages to the engine
+webapp/              Web page: paste a challenge, get the answer and how
+backend/             Web server connecting the page to the engine
 tests/               Automated unit tests
 benchmark/           Challenge set, runner and results
 docs/                Project guide, final report, crypto notes
@@ -155,13 +154,13 @@ Start the web server (standard library only, no extra install):
 python3 backend/server.py
 ```
 
-| Address | Page |
-|---|---|
-| http://localhost:8000 | **Simple page.** Paste a challenge, press Solve, and see the answer, whether it is verified, and each method used in order with a plain explanation. |
-| http://localhost:8000/workbench/ | **Advanced workbench.** Build and inspect the chain step by step (library, chain, inspector). |
+Then open http://localhost:8000. Paste a challenge, press **Solve**, and see the
+answer, whether it is verified, and each method used, in order, with a plain
+explanation.
 
-Both pages are solved by the same Python engine as the command-line tool. For local
-use and demos; it is not meant to be exposed on the public internet.
+The page is solved by the same Python engine as the command-line tool. The server
+listens on this computer only (127.0.0.1); it is for local use and demos, not for
+the public internet.
 
 ## Testing
 

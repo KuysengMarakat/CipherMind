@@ -1,1 +1,1 @@
-"""CipherMind web backend: serves the frontend and the engine API."""
+"""CipherMind web backend: serves the web page and the solve API."""
