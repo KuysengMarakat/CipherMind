@@ -64,9 +64,10 @@ class ClassicalCipherTests(unittest.TestCase):
 
         plugins = create_caesar_plugins()
 
+        # Shifts 1-25; shift 0 would change nothing.
         self.assertEqual(
             len(plugins),
-            26
+            25
         )
 
         shifts = sorted(
@@ -75,7 +76,7 @@ class ClassicalCipherTests(unittest.TestCase):
 
         self.assertEqual(
             shifts,
-            list(range(26))
+            list(range(1, 26))
         )
 
     # =====================================
@@ -149,11 +150,17 @@ class ClassicalCipherTests(unittest.TestCase):
 
         plugins = create_affine_plugins()
 
-        # 12 valid multiplication keys * 26 addition keys
+        # 12 valid multiplication keys * 26 addition keys,
+        # minus a = 1, b = 0, which changes nothing.
 
         self.assertEqual(
             len(plugins),
-            312
+            311
+        )
+
+        self.assertNotIn(
+            (1, 0),
+            [(plugin.a, plugin.b) for plugin in plugins]
         )
 
     # =====================================

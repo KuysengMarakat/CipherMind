@@ -43,15 +43,15 @@ id,category,cipher,layers,solved,seconds
 42,classical,caesar,1,yes,0.00
 43,classical,atbash,1,yes,0.00
 44,classical,affine,1,yes,0.05
-45,classical,vigenere,1,yes,2.66
-46,classical,substitution,1,yes,2.19
-47,classical,xor,1,yes,0.17
-48,classical,vigenere,1,yes,2.78
-49,classical,substitution,1,yes,2.76
-50,classical,xor,1,yes,0.16
-51,classical,vigenere,1,yes,2.83
-52,classical,substitution,1,yes,0.75
-53,classical,xor,1,yes,0.14
+45,classical,vigenere,1,yes,3.00
+46,classical,substitution,1,yes,2.73
+47,classical,xor,1,yes,0.18
+48,classical,vigenere,1,yes,3.39
+49,classical,substitution,1,yes,3.36
+50,classical,xor,1,yes,0.19
+51,classical,vigenere,1,yes,4.56
+52,classical,substitution,1,yes,0.80
+53,classical,xor,1,yes,0.15
 54,multi_layer,caesar -> base32 -> base32,3,yes,0.00
 55,multi_layer,caesar -> base64 -> base32,3,yes,0.00
 56,multi_layer,base64 -> base64 -> base32,3,yes,0.00
@@ -60,18 +60,18 @@ id,category,cipher,layers,solved,seconds
 59,multi_layer,base64 -> hex -> base32,3,yes,0.05
 60,multi_layer,caesar -> base32 -> base64,3,yes,0.00
 61,multi_layer,hex -> hex -> base64,3,yes,0.09
-62,multi_layer,hex -> hex,2,yes,0.06
+62,multi_layer,hex -> hex,2,yes,0.07
 63,multi_layer,base64 -> base32,2,yes,0.00
 64,multi_layer,caesar -> base32 -> base32,3,yes,0.00
-65,multi_layer,hex -> base32 -> hex,3,yes,0.11
+65,multi_layer,hex -> base32 -> hex,3,yes,0.12
 1000,rsa,small_e,-,yes,0.05
-1001,rsa,small_e,-,yes,0.04
-1002,rsa,small_e,-,yes,0.04
+1001,rsa,small_e,-,yes,0.05
+1002,rsa,small_e,-,yes,0.05
 1003,rsa,close_primes,-,yes,0.02
 1004,rsa,close_primes,-,yes,0.02
 1005,rsa,close_primes,-,yes,0.02
-1006,rsa,shared_prime,-,yes,0.13
-1007,rsa,shared_prime,-,yes,0.13
-1008,rsa,shared_prime,-,yes,0.13
-1009,rsa_strong,strong_key,-,yes,0.04
+1006,rsa,shared_prime,-,yes,0.14
+1007,rsa,shared_prime,-,yes,0.14
+1008,rsa,shared_prime,-,yes,0.14
+1009,rsa_strong,strong_key,-,yes,0.05
 1010,rsa_strong,strong_key,-,yes,0.05

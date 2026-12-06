@@ -69,12 +69,14 @@ class CaesarPlugin(Plugin):
         )
 
 
-# Generate all 26 possible Caesar plugins
+# Generate the 25 useful Caesar plugins.
+# Shift 0 changes nothing, so it is left out: it would only add a
+# duplicate of the input to the search.
 def create_caesar_plugins():
 
     plugins = []
 
-    for shift in range(26):
+    for shift in range(1, 26):
 
         plugin = CaesarPlugin(shift)
 

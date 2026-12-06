@@ -69,6 +69,10 @@ def create_affine_plugins():
         # Try every addition key
         for b in range(26):
 
+            # a = 1, b = 0 changes nothing (x -> x), so skip it.
+            if a == 1 and b == 0:
+                continue
+
             plugin = AffinePlugin(a, b)
 
             plugins.append(plugin)
