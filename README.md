@@ -41,10 +41,11 @@ data/                English word and quadgram lists
 A full guide to the code, with where to start reading, is in
 [docs/architecture.md](docs/architecture.md).
 
-The final project report is [docs/final-report.pdf](docs/final-report.pdf)
-(source: [docs/final-report.md](docs/final-report.md)). To rebuild the PDF after
-editing the source, run `python3 docs/build_report.py` (needs pandoc, Google
-Chrome or Chromium, and pdftotext).
+The final project report is in Word, [docs/final-report.docx](docs/final-report.docx),
+and PDF, [docs/final-report.pdf](docs/final-report.pdf). Both are built from
+[docs/final-report.md](docs/final-report.md) with `python3 docs/build_report.py`.
+The PDF needs pandoc, Google Chrome or Chromium, and pdftotext. The Word file also
+needs Node.js with the `docx` package and LibreOffice.
 
 ## Quick start
 
