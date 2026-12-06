@@ -1,0 +1,139 @@
+/* Print styles for the CipherMind final report (printed to PDF by headless Chrome). */
+
+@page {
+  size: A4;
+  margin: 20mm 20mm 22mm 20mm;
+  @bottom-center {
+    content: counter(page);
+    font-family: "Carlito", "Liberation Sans", Arial, sans-serif;
+    font-size: 9pt;
+    color: #64748b;
+  }
+}
+@page cover {
+  @bottom-center { content: none; }
+}
+
+body {
+  font-family: "Caladea", "DejaVu Serif", Georgia, serif;
+  font-size: 11pt;
+  line-height: 1.5;
+  color: #1e293b;
+  margin: 0;
+}
+
+/* ---------- Cover ---------- */
+
+.cover {
+  page: cover;
+  height: 250mm;
+  position: relative;
+  text-align: center;
+  font-family: "Carlito", "Liberation Sans", Arial, sans-serif;
+  color: #0f172a;
+}
+.cover .inst { padding-top: 18mm; font-size: 13pt; letter-spacing: 2px; text-transform: uppercase; color: #334155; }
+.cover .rule { width: 30mm; height: 3px; background: #4338ca; margin: 7mm auto; }
+.cover .kind { margin-top: 30mm; font-size: 13pt; letter-spacing: 3px; text-transform: uppercase; color: #4338ca; }
+.cover .name { font-size: 46pt; font-weight: bold; margin: 4mm 0 2mm; }
+.cover .subtitle { font-size: 17pt; color: #334155; }
+.cover table.meta { width: auto; margin: 28mm auto 0; border: none; font-size: 12pt; }
+.cover table.meta th, .cover table.meta td { border: none; background: none; padding: 2.2mm 0; text-align: left; }
+.cover table.meta th {
+  color: #64748b; font-weight: normal; text-transform: uppercase; font-size: 9pt;
+  letter-spacing: 1px; padding-right: 9mm; padding-top: 2.8mm;
+}
+
+/* ---------- Contents ---------- */
+
+nav.contents { break-before: page; font-family: "Carlito", "Liberation Sans", Arial, sans-serif; }
+.contents-title {
+  font-size: 22pt; font-weight: bold; color: #0f172a;
+  padding-bottom: 5pt; margin-bottom: 12pt; border-bottom: 2px solid #4338ca;
+}
+nav.contents ul { list-style: none; padding-left: 0; margin: 0; }
+nav.contents ul ul { padding-left: 8mm; margin-bottom: 4pt; }
+nav.contents li { margin: 0; }
+nav.contents a {
+  display: flex; align-items: baseline; color: #0f172a; text-decoration: none;
+  font-size: 12.5pt; padding: 3pt 0 1pt;
+}
+nav.contents ul ul a { font-size: 11pt; color: #334155; padding: 1.5pt 0 0; }
+nav.contents a .dots { flex: 1; border-bottom: 1px dotted #94a3b8; margin: 0 4pt; transform: translateY(-3pt); }
+nav.contents a .pg { min-width: 6mm; text-align: right; }
+
+/* ---------- Body ---------- */
+
+h1, h2, h3 {
+  font-family: "Carlito", "Liberation Sans", Arial, sans-serif;
+  color: #0f172a;
+  line-height: 1.25;
+  break-after: avoid;
+}
+h1 {
+  font-size: 21pt;
+  margin: 0 0 12pt;
+  padding-bottom: 5pt;
+  border-bottom: 2px solid #4338ca;
+  break-before: page;
+}
+h2 { font-size: 14pt; margin: 16pt 0 5pt; color: #312e81; }
+h3 { font-size: 12pt; margin: 12pt 0 4pt; }
+
+p { margin: 0 0 7pt; text-align: justify; hyphens: auto; }
+ul, ol { margin: 0 0 7pt; padding-left: 18pt; }
+li { margin-bottom: 2.5pt; }
+a { color: #312e81; text-decoration: none; }
+
+code {
+  font-family: "DejaVu Sans Mono", "Fira Mono", monospace;
+  font-size: 0.8em;
+  background: #f1f5f9;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+pre {
+  font-family: "DejaVu Sans Mono", "Fira Mono", monospace;
+  font-size: 8.5pt;
+  line-height: 1.4;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #6366f1;
+  padding: 6pt 9pt;
+  margin: 3pt 0 9pt;
+  white-space: pre-wrap;
+  break-inside: avoid;
+}
+pre code { background: none; padding: 0; font-size: 1em; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 5pt 0 11pt;
+  font-size: 9.5pt;
+  line-height: 1.35;
+}
+th, td { border: 1px solid #cbd5e1; padding: 3.5pt 6pt; vertical-align: top; text-align: left; }
+th { font-family: "Carlito", "Liberation Sans", Arial, sans-serif; background: #eef2ff; color: #1e1b4b; }
+td[style*="right"], th[style*="right"] { text-align: right; }
+tr { break-inside: avoid; }
+
+figure { margin: 8pt 0 12pt; text-align: center; break-inside: avoid; }
+figure img, figure svg { max-width: 100%; height: auto; }
+figure img[src$=".png"], figure img[src^="data:image/png"] { border: 1px solid #cbd5e1; }
+figcaption {
+  font-family: "Carlito", "Liberation Sans", Arial, sans-serif;
+  font-size: 9.5pt;
+  color: #475569;
+  margin-top: 4pt;
+  font-style: italic;
+}
+
+/* Abstract: on its own page after the contents. */
+#abstract { break-before: page; }
+
+/* References: hanging indent, left aligned. */
+h1#vi\.-references ~ p { text-align: left; padding-left: 24pt; text-indent: -24pt; font-size: 9.5pt; line-height: 1.3; margin-bottom: 2.5pt; }
+
+/* Position markers used only while computing page numbers. */
+.pdfmark { position: absolute; font-size: 1px; color: #fff; }
