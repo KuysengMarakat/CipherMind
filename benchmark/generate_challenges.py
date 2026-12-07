@@ -2,9 +2,10 @@
 Generate labelled CTF-style challenges for the CipherMind benchmark.
 
 Each challenge is a dict:
-    {"id", "category", "cipher", "layers", "ciphertext", "expected"}
+    {"id", "source", "category", "cipher", "layers", "ciphertext", "expected"}
 
 "expected" is the exact plaintext (or flag) the solver should recover.
+"source" says where the challenge comes from; here it is always "generated".
 Generation is seeded, so the benchmark is reproducible.
 """
 
@@ -108,7 +109,8 @@ def generate(seed=2026):
     def add(category, cipher, layers, ciphertext, expected):
         next_id[0] += 1
         challenges.append({
-            "id": next_id[0],
+            "id": f"G{next_id[0]:02d}",
+            "source": "generated",
             "category": category,
             "cipher": cipher,
             "layers": layers,

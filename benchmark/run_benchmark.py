@@ -1,9 +1,15 @@
 """
-Run CipherMind against the generated benchmark and report the solve rate.
+Run CipherMind against the benchmark and report the solve rate.
+
+Two challenge sets are used:
+  - generated    seeded random challenges (generate_challenges.py)
+  - handwritten  fixed challenges written by the team (handwritten_challenges.py)
 
 A challenge counts as SOLVED when the expected plaintext is recovered.
 For long English texts a >=95% character match counts as solved, because
-substitution attacks can leave one or two letters wrong.
+substitution attacks can leave one or two letters wrong. Challenges with no
+expected answer (strong keys, random bytes) are the opposite test: success
+means the tool does NOT claim a verified answer.
 
 Usage:
     python3 benchmark/run_benchmark.py
@@ -20,8 +26,10 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from benchmark.generate_challenges import generate
+from benchmark.handwritten_challenges import handwritten
 from core.search import run_search
 from modern.rsa_solver import solve_rsa
+from validation.status import VERIFIED
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -35,8 +43,18 @@ def char_match(a, b):
     return same / max(len(a), len(b))
 
 
+def chain_text(item):
+    """The steps of one result as text, for example "Hex -> Base64"."""
+    return " -> ".join(step.plugin for step in item.steps) or "no steps"
+
+
 def solved_by_search(challenge):
-    """Return (solved, recovered_text, seconds) for a search challenge."""
+    """Run the search on one challenge.
+
+    Returns (solved, rank, seconds, failure_reason).
+    rank is the position of the right answer in the result list (1 = shown
+    first); it is 0 when the answer was not found.
+    """
     start = time.monotonic()
     report = run_search(
         challenge["ciphertext"],
@@ -48,17 +66,30 @@ def solved_by_search(challenge):
     )
     elapsed = time.monotonic() - start
     expected = challenge["expected"]
+    results = report["results"]
 
-    for item in report["results"]:
+    # Negative test: there is nothing to find, so no result may be VERIFIED.
+    if expected is None:
+        for item in results:
+            if item.status == VERIFIED:
+                return False, 0, elapsed, f"false VERIFIED answer: {item.text!r}"
+        return True, 0, elapsed, ""
+
+    for rank, item in enumerate(results, start=1):
         if item.text is None:
             continue
         if expected.startswith("CTF{"):
             if expected in item.text:
-                return True, item.text, elapsed
+                return True, rank, elapsed, ""
         elif char_match(item.text, expected) >= 0.95:
-            return True, item.text, elapsed
-    best = report["results"][0].text if report["results"] else ""
-    return False, best, elapsed
+            return True, rank, elapsed, ""
+
+    # Not solved: say why the search stopped and what its best lead was.
+    reason = (f"answer not found; search stopped: {report['stopped_reason']} "
+              f"after {report['states_examined']} states")
+    if results:
+        reason += f"; best lead: {chain_text(results[0])}"
+    return False, 0, elapsed, reason
 
 
 def make_rsa_challenges(seed=7):
@@ -128,68 +159,130 @@ def make_rsa_challenges(seed=7):
 
 
 def solved_by_rsa(text, expected):
+    """Run the RSA checks. Returns (solved, seconds, failure_reason)."""
     start = time.monotonic()
     report = solve_rsa(text)
     elapsed = time.monotonic() - start
     recovered = [r["plaintext"] for r in report if r["plaintext"]]
     if expected is None:
-        return (len(recovered) == 0), "", elapsed  # strong key: success = not solved
+        # Strong key: success = not solved.
+        if recovered:
+            return False, elapsed, "a strong key was reported as broken"
+        return True, elapsed, ""
     for message in recovered:
         if expected.encode() == message:
-            return True, expected, elapsed
-    return False, "", elapsed
+            return True, elapsed, ""
+    return False, elapsed, "no RSA weakness check recovered the message"
+
+
+def run_all():
+    """Run every challenge. Returns one dict per challenge."""
+    rows = []
+
+    for ch in generate() + handwritten():
+        solved, rank, secs, reason = solved_by_search(ch)
+        rows.append({
+            "id": ch["id"], "source": ch["source"], "category": ch["category"],
+            "cipher": ch["cipher"], "layers": ch["layers"],
+            "solved": solved, "rank": rank or "-", "seconds": secs,
+            "failure_reason": reason,
+        })
+
+    for number, (weakness, text, expected) in enumerate(make_rsa_challenges(), start=1):
+        solved, secs, reason = solved_by_rsa(text, expected)
+        rows.append({
+            "id": f"R{number:02d}", "source": "generated",
+            "category": "rsa_strong" if expected is None else "rsa",
+            "cipher": weakness, "layers": "-",
+            "solved": solved, "rank": "-", "seconds": secs,
+            "failure_reason": reason,
+        })
+    return rows
+
+
+def summary_table(rows, column, title):
+    """A Markdown table of the solve rate, grouped by one column."""
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row[column]].append(row)
+    lines = [
+        f"| {title} | Solved | Total | Solve rate | Avg time (s) |",
+        "|----------|-------:|------:|-----------:|-------------:|",
+    ]
+    for name in sorted(groups):
+        group = groups[name]
+        solved = sum(row["solved"] for row in group)
+        seconds = sum(row["seconds"] for row in group) / len(group)
+        note = " (success = correctly NOT solved)" if name in NEGATIVE else ""
+        lines.append(
+            f"| {name}{note} | {solved} | {len(group)} | "
+            f"{100 * solved / len(group):.0f}% | {seconds:.2f} |"
+        )
+    return lines
+
+
+# Categories where there is nothing to find.
+NEGATIVE = ("rsa_strong", "not_breakable")
 
 
 def main():
-    rows = []
-    per_category = defaultdict(lambda: [0, 0, 0.0])  # solved, total, time
-
-    for ch in generate():
-        solved, recovered, secs = solved_by_search(ch)
-        per_category[ch["category"]][0] += int(solved)
-        per_category[ch["category"]][1] += 1
-        per_category[ch["category"]][2] += secs
-        rows.append([ch["id"], ch["category"], ch["cipher"], ch["layers"],
-                     "yes" if solved else "no", f"{secs:.2f}"])
-
-    rsa_id = 1000
-    for weakness, text, expected in make_rsa_challenges():
-        solved, _, secs = solved_by_rsa(text, expected)
-        label = "rsa_strong" if expected is None else "rsa"
-        per_category[label][0] += int(solved)
-        per_category[label][1] += 1
-        per_category[label][2] += secs
-        rows.append([rsa_id, label, weakness, "-", "yes" if solved else "no", f"{secs:.2f}"])
-        rsa_id += 1
+    rows = run_all()
 
     # Write per-challenge CSV.
+    columns = ["id", "source", "category", "cipher", "layers", "solved",
+               "rank", "seconds", "failure_reason"]
     with open(os.path.join(HERE, "results.csv"), "w", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["id", "category", "cipher", "layers", "solved", "seconds"])
-        writer.writerows(rows)
+        writer.writerow(columns)
+        for row in rows:
+            shown = dict(row, solved="yes" if row["solved"] else "no",
+                         seconds=f"{row['seconds']:.2f}")
+            writer.writerow([shown[name] for name in columns])
 
-    # Write a Markdown summary table.
-    total_solved = sum(v[0] for v in per_category.values())
-    total = sum(v[1] for v in per_category.values())
+    # Write a Markdown summary.
+    total = len(rows)
+    total_solved = sum(row["solved"] for row in rows)
+    ranked = [row for row in rows if row["rank"] != "-"]
+    first = sum(row["rank"] == 1 for row in ranked)
+    failed = [row for row in rows if not row["solved"]]
+
     lines = [
         "# CipherMind benchmark results",
         "",
         f"Challenges: {total}.  Solved: {total_solved} "
         f"({100 * total_solved / total:.1f}%).",
         "",
-        "| Category | Solved | Total | Solve rate | Avg time (s) |",
-        "|----------|-------:|------:|-----------:|-------------:|",
+        "## By category",
+        "",
     ]
-    for category in sorted(per_category):
-        solved, count, secs = per_category[category]
-        note = " (success = correctly NOT solved)" if category == "rsa_strong" else ""
-        lines.append(
-            f"| {category}{note} | {solved} | {count} | "
-            f"{100 * solved / count:.0f}% | {secs / count:.2f} |"
-        )
-    lines.append("")
-    lines.append("Success = the expected plaintext or flag was recovered. For long "
-                 "English texts a 95%+ character match counts as solved.")
+    lines += summary_table(rows, "category", "Category")
+    lines += ["", "## By source", ""]
+    lines += summary_table(rows, "source", "Source")
+    lines += [
+        "",
+        "`generated` challenges are made by a seeded random generator. "
+        "`handwritten` challenges are a fixed set written by the project team.",
+        "",
+        "## Unsolved challenges",
+        "",
+    ]
+    if failed:
+        lines += ["| ID | Cipher | Why it was not solved |",
+                  "|----|--------|-----------------------|"]
+        for row in failed:
+            lines.append(f"| {row['id']} | {row['cipher']} | {row['failure_reason']} |")
+    else:
+        lines.append("None.")
+    lines += [
+        "",
+        "## Notes",
+        "",
+        "Success = the expected plaintext or flag was recovered. For long "
+        "English texts a 95%+ character match counts as solved.",
+        "",
+        f"In {first} of the {len(ranked)} solved search challenges the right "
+        "answer was the first result shown.",
+    ]
     with open(os.path.join(HERE, "results.md"), "w") as handle:
         handle.write("\n".join(lines) + "\n")
 
