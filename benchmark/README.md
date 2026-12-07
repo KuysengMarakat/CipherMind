@@ -47,7 +47,7 @@ The runner records why the search stopped (no further candidates, state limit
 or time limit), how many states it examined and what its best lead was. The
 current results have three unsolved challenges, all multi-layer chains with a
 cipher or a reversal between two encodings. This is a known limit of the
-search and is explained in the final report (Section 3.9).
+search: when text looks like an encoding, only the matching decoder is tried.
 
 ## Reproducibility
 

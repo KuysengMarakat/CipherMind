@@ -1,206 +1,231 @@
 # CipherMind — Intelligent Multi-Layer Cryptanalysis Toolkit
 
-CipherMind is a local, educational Python tool for solving CTF-style
-cryptography challenges. You paste an unknown ciphertext and it works out
-**which transformations were used, in what order, and with which keys**,
-then shows the steps and an honest status label.
+CipherMind is an educational Python tool for solving CTF-style cryptography
+challenges. You paste an unknown ciphertext into a web page and it works out
+**which transformations were used, in what order, and with which keys**. It
+then shows the answer, each step, and an honest status: *Solved*, *Probably
+solved* or *Not solved*.
 
-It combines input analysis, a plugin library of decoders and cipher-breakers,
-a bounded multi-layer search, candidate scoring, and checks for common
-weaknesses in RSA and AES. It **cannot** break correctly implemented modern
-cryptography, and it says so clearly when that is the case.
+It cannot break correctly used AES or RSA, and it says so clearly instead of
+guessing.
 
 > For authorized use only: CTF challenges, coursework, and data you own or are
 > permitted to analyse.
 
 ---
 
-## Project structure
+## Run it in 4 steps
 
-```
-main.py              Command-line tool and input router
-core/                Search engine (beam search) and data models
-candidates/          Picks which plugins fit the current data
-input_intelligence/  Profiles input: character set, entropy, formats
-plugins/             One class per encoding, cipher or attack
-classical/           Classical cipher maths and attacks
-modern/              RSA/AES weakness checks, hashes, and a key-based toolbox
-maths/               Number theory: extended GCD, modular inverse, CRT, integer root
-scoring/             Judges how English-like a result is
-validation/          VERIFIED / PARTIALLY VERIFIED / UNSOLVED rules
-reporting/           Solve-script generator
-decoders/            Encoding helpers
-webapp/              Web page: paste a challenge, get the answer and how
-backend/             Web server connecting the page to the engine
-tests/               Automated unit tests
-benchmark/           Challenge set, runner and results
-docs/                Project guide, final report, crypto notes
-data/                English word and quadgram lists
+You need **Python 3.10 or newer**.
+
+### 1. Download the project
+
+```bash
+git clone https://github.com/KuysengMarakat/CipherMind.git
+cd CipherMind
 ```
 
-A full guide to the code, with where to start reading, is in
-[docs/architecture.md](docs/architecture.md). To add your own encoding or cipher,
-follow [docs/plugin-developer-guide.md](docs/plugin-developer-guide.md).
+### 2. Create a virtual environment
 
-The final project report is in Word, [docs/final-report.docx](docs/final-report.docx),
-and PDF, [docs/final-report.pdf](docs/final-report.pdf). Both are built from
-[docs/final-report.md](docs/final-report.md) with `python3 docs/build_report.py`.
-The PDF needs pandoc, Google Chrome or Chromium, and pdftotext. The Word file also
-needs Node.js with the `docx` package and LibreOffice.
+A virtual environment (`.venv`) is a private folder for this project's
+packages, so nothing is installed into the rest of your computer.
 
-## Quick start
+Linux or macOS:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python3 main.py
 ```
 
-Then paste a challenge at the prompt. Example:
-
-```
-Ciphertext / encoded input: 5545645465336b3062444e6c4e563877633139774d48457a66513d3d
-
-#1  Hexadecimal -> Base64 -> Caesar (Shift 13)
-Result  : CTF{l4y3r5_0f_c0d3}
-STATUS  : VERIFIED
-```
-
-You can also read a challenge from a file (needed for RSA, whose values span
-several lines):
+Windows:
 
 ```bash
-python3 main.py challenge.txt
+python -m venv .venv
+.venv\Scripts\activate
 ```
+
+When it is active, the terminal line starts with `(.venv)`.
+
+### 3. Install the packages
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+### 4. Start the web server
+
+```bash
+python backend/server.py
+```
+
+The terminal shows:
+
+```
+CipherMind web server
+  Open:  http://localhost:8000
+  Stop:  Ctrl+C
+```
+
+Open **http://localhost:8000** in a browser. Paste a challenge, press
+**Solve**, and read the answer and the steps.
+
+To stop the server, press `Ctrl+C` in the terminal. If port 8000 is already in
+use, choose another one: `python backend/server.py 8080`.
+
+The server listens on this computer only (127.0.0.1). It is for local use and
+demos, not for the public internet.
+
+---
+
+## Examples to try
+
+Copy one input, paste it into the page, and press **Solve**.
+
+**1. Three layers (hex, then Base64, then ROT13)**
+
+```
+5545645465336b3062444e6c4e563877633139774d48457a66513d3d
+```
+
+Result: *Solved*, `CTF{l4y3r5_0f_c0d3}`, with the three steps in order.
+
+**2. Base64**
+
+```
+Q1RGe2hlbGxvX3RlYWNoZXJ9
+```
+
+Result: *Solved*, `CTF{hello_teacher}`.
+
+**3. Caesar cipher (the shift is found automatically)**
+
+```
+aol zljyla tllapun pz ha khdu ulhy aol vsk iypknl if aol ypcly
+```
+
+Result: *Probably solved*, `the secret meeting is at dawn near the old bridge
+by the river`, Caesar shift 7. It is "probably" because there is no flag to
+check the answer against.
+
+**4. Vigenère cipher (the key is found automatically)**
+
+```
+nvkdgzkdocsc ug gsi bfnnxuqr lrp ggfhk cs eiovatugsf qsd grnyds pzqyiatgmhvzr ub gsi bfrdizqr zj mripveoetie kuz ambg es dsno tdwilxq rnee
+```
+
+Result: *Probably solved*, key `LEMON`.
+
+**5. Morse code**
+
+```
+-- . . - / .- - / -.. .- .-- -.
+```
+
+Result: *Probably solved*, `MEET AT DAWN`.
+
+**6. Weak RSA (paste all three lines together)**
+
+```
+n = 94438858603502606974808219655933221334320305084488100558416199781699235952529
+e = 3
+c = 114195671717945803945850533072037610636858976966855297125
+```
+
+Result: *Solved*, `CTF{rsa}`. The exponent is small and the message is short,
+so the message is the exact cube root of `c`.
+
+**7. Something that cannot be broken**
+
+```
+591ee3a86d32f7bc81460bd0955a1fe4a96e33f8bd82470cd1965b20e5aa6f34f9be83480dd2975c21e6ab7035fabf84
+```
+
+Result: *Not solved*. CipherMind explains that this looks like modern
+encryption and cannot be read without the key.
 
 ---
 
 ## What it can solve
 
 - **Encodings:** Base64, Base32, Base58, Base85, hexadecimal, binary, octal,
-  decimal, URL encoding, HTML entities, Morse code.
+  decimal, URL encoding, HTML entities, Morse code, reversed text.
 - **Stacked layers:** for example hex → Base64 → ROT13, up to four deep.
-- **Classical ciphers:** Caesar/ROT13, Atbash, Affine, Vigenère (Kasiski and
-  index of coincidence, then quadgram hill climbing), simple substitution
-  (hill climbing), single-byte and repeating-key XOR.
-- **Weak RSA:** paste `n`, `e`, `c` and it runs small-exponent root, Fermat
-  factorisation and shared-factor GCD, proving each answer by re-encryption.
-- **Hashes:** identifies likely types and runs a bounded local dictionary
-  audit (MD5, NTLM, SHA family, bcrypt, Argon2).
+- **Classical ciphers:** Caesar/ROT13, Atbash, Affine, Vigenère, simple
+  substitution, single-byte and repeating-key XOR.
+- **Weak RSA:** small exponent, primes that are too close together, and two
+  keys that share a prime. Each answer is proved by encrypting it again.
+- **Hashes:** identifies the likely type and tries a small list of common
+  passwords.
 
-When the input looks like modern encryption (for example AES), it says so and
-reports whether the data shows the ECB-mode weakness, instead of guessing.
+## What the status means
 
-## Status labels
+| On the page | Meaning |
+|---|---|
+| **Solved** | A flag pattern matched (`CTF{…}`, `flag{…}`, `picoCTF{…}`, `HTB{…}`, `THM{…}`) and running all the steps again gives the same result. |
+| **Probably solved** | The result reads like English or is a clean decode, but nothing proves it. |
+| **Not solved** | No convincing result. |
 
-Every result is labelled:
-
-- **VERIFIED** — a flag pattern matched and re-running the whole chain from the
-  original input reproduces the same output.
-- **PARTIALLY VERIFIED** — the output reads like English, but no hard check
-  confirms it.
-- **UNSOLVED** — no convincing result; the best leads are still shown.
-
-By default, common flag formats are recognised (`CTF{…}`, `flag{…}`,
-`picoCTF{…}`, `HTB{…}`, `THM{…}`). Set your own with `--flag-pattern`.
-
-## Useful options
-
-| Option | Purpose |
-|--------|---------|
-| `--flag-pattern 'KEY\{.*\}'` | Use your competition's flag format |
-| `--save-script solve.py` | Write a standalone Python script that reproduces the solution |
-| `--details` | Show step-by-step reasoning and scores |
-| `--single` | Use the simple single-pass analysis instead of multi-layer search |
-| `--once` | Analyse one input and exit |
-
-## Example: generated solve script
-
-`--save-script` writes a self-contained script (standard library only):
-
-```python
-text = '5545645465336b3062444e6c4e563877633139774d48457a66513d3d'
-text = bytes.fromhex("".join(text.split())).decode("utf-8")   # hex
-text = base64.b64decode(...).decode("utf-8")                  # Base64
-text = caesar(text, 13)                                       # ROT13
-print(text)   # CTF{l4y3r5_0f_c0d3}
-```
+If your competition uses another flag format, type its prefix (for example
+`KEY{`) under **Options** on the page.
 
 ---
 
-## Modern cryptography toolbox
-
-Separate helper commands for *using* cryptography (not for breaking it). They
-require the correct keys and are not run automatically on unknown input.
+## Check that everything works
 
 ```bash
-python3 main.py crypto aes keygen --bits 256
-python3 main.py crypto rsa keygen --private-out priv.pem --public-out pub.pem
-python3 main.py crypto dh demo
-python3 main.py crypto ecc demo
-python3 main.py hash digest --algorithm sha256 --text "hello"
-python3 main.py hash identify --value <hash>
+python -m unittest discover -s tests       # 208 unit tests
+python benchmark/run_benchmark.py          # 112 challenges, about 45 seconds
 ```
 
-Run `python3 main.py crypto --help` or `python3 main.py hash --help` for all
-commands.
+The benchmark has 76 generated and 36 hand-written challenges. The current
+result is 109 of 112 solved (97.3%). It writes `benchmark/results.md` with the
+reason for each unsolved challenge. See [benchmark/README.md](benchmark/README.md).
 
 ---
 
-## Web interface
-
-Start the web server (standard library only, no extra install):
-
-```bash
-python3 backend/server.py
-```
-
-Then open http://localhost:8000. Paste a challenge, press **Solve**, and see the
-answer, whether it is verified, and each method used, in order, with a plain
-explanation.
-
-The page is solved by the same Python engine as the command-line tool. The server
-listens on this computer only (127.0.0.1); it is for local use and demos, not for
-the public internet.
-
-## Testing
-
-```bash
-python3 -m compileall -q .
-python3 -m unittest discover -s tests
-```
-
-## Benchmark
-
-A labelled set of 112 CTF-style challenges measures the tool honestly: 76 made
-by a seeded generator and 36 written by hand.
-
-```bash
-python3 benchmark/run_benchmark.py
-```
-
-It writes `benchmark/results.md` (solve rate per category and per source, plus
-the reason for every unsolved challenge) and `benchmark/results.csv`. The
-current result is 109 of 112 solved (97.3%). See
-[benchmark/README.md](benchmark/README.md).
-
----
-
-## Requirements
+## Dependencies
 
 - Python 3.10 or newer.
-- `cryptography` (for the AES/RSA/DH/ECC toolbox).
-- Optional: `bcrypt` and `argon2-cffi` (only for bcrypt/Argon2 password
-  hashing; the rest of the tool works without them).
+- `cryptography`: used for the AES checks and the modern-cryptography helpers.
+- `bcrypt` and `argon2-cffi`: optional, only for those two password-hash
+  formats.
+
+All three are installed by step 3. The web server itself uses only the Python
+standard library.
+
+## Project structure
+
+```
+backend/             Web server that connects the page to the engine
+webapp/              The web page
+main.py              Command-line version of the same tool
+core/                Search engine (beam search)
+candidates/          Picks which plugins fit the current data
+input_intelligence/  Profiles the input: character set, entropy, formats
+plugins/             One class per encoding, cipher or attack
+classical/           Classical cipher maths and attacks
+decoders/            Encoding helpers
+modern/              RSA and AES weakness checks, hashes
+maths/               Number theory: extended GCD, modular inverse, CRT, integer root
+scoring/             Judges how English-like a result is
+validation/          The rules for the three status labels
+reporting/           Solve-script generator
+tests/               Unit tests
+benchmark/           Challenge sets, runner and results
+data/                English word and quadgram lists
+docs/                Guides to the code
+```
+
+- A guide to the code, with where to start reading:
+  [docs/architecture.md](docs/architecture.md).
+- How to add a new encoding or cipher:
+  [docs/plugin-developer-guide.md](docs/plugin-developer-guide.md).
+- The same engine also runs from the command line: `python main.py`
+  (see `python main.py --help`).
 
 ## Scope and honesty
 
-- CipherMind cannot break correctly implemented AES or RSA, and reports such
-  inputs as unsolved rather than guessing.
-- A high quality score is a heuristic, not proof. Trust a result only when it
-  is VERIFIED, or confirm it yourself.
-- Hash identification is heuristic, and dictionary auditing only tests the
-  candidates supplied; a miss does not prove a hash is unrecoverable.
-- Use the toolkit only on data, keys and hashes you own or are authorised to
-  analyse.
+- CipherMind cannot break correctly used AES or RSA, and reports such inputs
+  as not solved.
+- A good score is not proof. Trust a result fully only when it is **Solved**.
+- Use the tool only on data you own or are authorised to analyse.
