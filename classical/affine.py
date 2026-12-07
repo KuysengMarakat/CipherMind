@@ -1,3 +1,4 @@
+from maths.number_theory import modular_inverse
 
 # Affine Cipher constants
 
@@ -8,18 +9,6 @@ VALID_A_VALUES = [
     1, 3, 5, 7, 9, 11,
     15, 17, 19, 21, 23, 25
 ]
-
-
-# Find the modular inverse of a number
-def modular_inverse(a, modulus):
-
-    for number in range(modulus):
-
-        if (a * number) % modulus == 1:
-
-            return number
-
-    raise ValueError("No modular inverse exists")
 
 
 # Decrypt Affine Cipher

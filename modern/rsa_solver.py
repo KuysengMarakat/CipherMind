@@ -8,6 +8,7 @@ succeed when a CTF challenge contains a deliberate weakness
 
 import re
 
+from maths.number_theory import modular_inverse
 from modern.rsa_checks import (
     small_exponent_root,
     fermat_factor,
@@ -65,7 +66,7 @@ def int_to_bytes(number):
 def decrypt_with_factors(key, p, q):
     """Decrypt c when the two primes of n are known."""
     phi = (p - 1) * (q - 1)
-    d = pow(key["e"], -1, phi)
+    d = modular_inverse(key["e"], phi)
     return pow(key["c"], d, key["n"])
 
 

@@ -5,25 +5,7 @@ by the user and only perform bounded, educational checks.
 """
 from math import gcd, isqrt
 
-
-def integer_nth_root(value, exponent):
-    """Return floor(value ** (1/exponent)) using integer arithmetic."""
-    if not isinstance(value, int) or value < 0:
-        raise ValueError("value must be a non-negative integer")
-    if not isinstance(exponent, int) or exponent < 1:
-        raise ValueError("exponent must be a positive integer")
-    if value < 2 or exponent == 1:
-        return value
-    low, high = 0, 1
-    while high ** exponent <= value:
-        high *= 2
-    while low + 1 < high:
-        middle = (low + high) // 2
-        if middle ** exponent <= value:
-            low = middle
-        else:
-            high = middle
-    return low
+from maths.number_theory import integer_nth_root
 
 
 def small_exponent_root(ciphertext, exponent):
