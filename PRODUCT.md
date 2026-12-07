@@ -56,7 +56,7 @@ owner wants interfaces that are very simple and uncluttered, in plain words.
 
 ## Evidence on Hand
 
-- Benchmark: `benchmark/results.md` (76 generated challenges, all solved).
+- Benchmark: `benchmark/results.md` (112 challenges, 76 generated and 36 hand-written; 109 solved, with the reason recorded for each failure).
 - Tests: `tests/` (automated unit tests).
 - Sample challenges: the "Try an example" list in `webapp/app.js`.
 No user testimonials or external usage data exist; do not invent them.

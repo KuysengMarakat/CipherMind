@@ -27,9 +27,11 @@ unknown input, and CipherMind decides whether it is an encoding, a classical
 cipher, XOR, a password hash, a weak RSA challenge or modern encryption. It then
 searches for the chain of steps that recovers the plaintext, explains each step
 and labels the result honestly as *verified*, *partially verified* or *unsolved*.
-CipherMind can be used from the command line and from a web page. On a seeded
-benchmark of 76 labelled challenges it solves all 76, including correctly
-refusing the two strong RSA keys it cannot break. It is covered by 191 unit
+CipherMind can be used from the command line and from a web page. On a
+benchmark of 112 labelled challenges it solves 109 (97.3%). This includes
+correctly refusing the four inputs it should not break: two strong RSA keys, one
+AES ciphertext and one block of random bytes. The three failures are multi-layer
+chains and are explained in the report. The project is covered by 208 unit
 tests. CipherMind never pretends to break
 properly generated AES or RSA. When it meets such input, it says so.
 
@@ -118,6 +120,7 @@ The main parts are:
 | Scoring | `scoring/` | Printable ratio, English words, quadgrams, entropy |
 | Validation | `validation/` | Flag check, chain re-run, status labels |
 | Modern crypto | `modern/` | RSA weakness checks, hash audit, AES checks, toolbox |
+| Maths helpers | `maths/` | Extended GCD, modular inverse, Chinese remainder theorem, integer roots |
 | Reporting | `reporting/` | Standalone solve-script generator |
 | Evaluation | `tests/`, `benchmark/` | Unit tests and the labelled benchmark |
 
@@ -194,8 +197,8 @@ only the Python standard library. The `cryptography` package [15] is used for th
 modern-cryptography toolbox and to generate AES test data. `bcrypt` and
 `argon2-cffi` are optional and only needed for those two password-hash formats.
 The web server uses the standard-library `http.server` module [17], so no web
-framework is required. The project has 117 Python files: about 10,000 lines of
-application code, plus 30 test files.
+framework is required. The project has 121 Python files: about 10,600 lines of
+application and benchmark code, plus 30 test files.
 
 ## 3.2 Encodings
 
@@ -245,6 +248,14 @@ score as perfect English.
   factorisation) and two keys that share a prime (greatest common divisor). Every
   recovered message is *proved* by re-encrypting it. If the recovered message is
   itself encoded, it is passed back into the multi-layer search.
+- **Number theory** (`maths/number_theory.py`). The arithmetic behind these
+  checks is kept in one small module of textbook algorithms [14]: the extended
+  Euclidean algorithm, the modular inverse built on it, the Chinese remainder
+  theorem and an exact integer root for very large numbers. RSA uses the inverse
+  to compute the private exponent `d` from `e`, and the Affine cipher uses the
+  same function modulo 26. The Chinese remainder theorem is implemented and
+  tested but not yet used by an attack. It is the base for Håstad's broadcast
+  attack, which is listed as future work.
 - **Hash audit** (`modern/hash_identifier.py`, `modern/hash_cracking.py`). The
   hash type is identified from its length and format (MD5, SHA-1, SHA-2 family,
   NTLM, bcrypt, Argon2 and others). For fast hashes, a bundled list of common
@@ -285,11 +296,11 @@ the `webapp/` folder can be served. Input is limited to 1 MB.
 
 ## 3.8 Testing
 
-The project has **191 unit tests**, written with Python's `unittest` framework [18]
+The project has **208 unit tests**, written with Python's `unittest` framework [18]
 (`python3 -m unittest discover -s tests`).
 They cover encoding round-trips, every cipher with known keys, scoring, the
-search engine, status labels, the RSA checks, the AES hint, solve-script
-generation, the web API and the web server. All pass. One extra test documents
+search engine, status labels, the RSA checks, the number-theory helpers, the AES
+hint, solve-script generation, the web API and the web server. All pass. One extra test documents
 a known limit (a classical cipher hidden *between* two encodings) and is marked
 as an expected failure, so it is visible rather than hidden.
 
@@ -302,30 +313,65 @@ fixed.
 
 ## 3.9 Benchmark results
 
-A labelled benchmark (`benchmark/`) generates CTF-style challenges with a fixed
-random seed, runs CipherMind on each, and records the results per category in
-`benchmark/results.md` and `benchmark/results.csv`.
+A labelled benchmark (`benchmark/`) runs CipherMind on 112 CTF-style challenges
+and records every result in `benchmark/results.md` and `benchmark/results.csv`.
+The challenges come from two sources:
+
+- **Generated** (76 challenges). A generator with a fixed random seed picks the
+  flags, keys and layers, so the set is the same on every run.
+- **Hand-written** (36 challenges). A fixed set written by the project team in
+  the style of beginner CTF challenges. It covers what the generator leaves
+  out: Base58, Morse code, HTML entities, reversed text, compressed data, new
+  messages and keys for the classical ciphers, and fixed chains of up to four
+  layers. Some chains were chosen because we expected them to be hard. Two
+  inputs must *not* be solved: real AES output and random bytes.
+
+Both sets were written for this project. None of the challenges is copied from a
+CTF platform.
 
 | Category | Solved | Total | Solve rate |
 |---|---:|---:|---:|
-| Encodings | 32 | 32 | 100% |
-| Classical ciphers | 21 | 21 | 100% |
-| Multi-layer chains | 12 | 12 | 100% |
+| Encodings | 44 | 44 | 100% |
+| Classical ciphers | 31 | 31 | 100% |
+| Multi-layer chains | 21 | 24 | 88% |
 | Weak RSA | 9 | 9 | 100% |
-| Strong RSA (correctly refused) | 2 | 2 | 100% |
-| **Overall** | **76** | **76** | **100%** |
+| Not breakable (correctly refused) | 4 | 4 | 100% |
+| **Overall** | **109** | **112** | **97.3%** |
+
+| Source | Solved | Total | Solve rate |
+|---|---:|---:|---:|
+| Generated | 76 | 76 | 100% |
+| Hand-written | 33 | 36 | 92% |
 
 A challenge counts as solved when the expected flag or plaintext is recovered
-(for long English texts, at least 95% of characters match). For strong RSA,
-success means the tool correctly reports that it *cannot* break the key.
+(for long English texts, at least 95% of characters match). For the inputs that
+are not breakable (two strong RSA keys, AES output and random bytes), success
+means the tool does *not* claim a verified answer. In all 96 search challenges
+that were solved, the right answer was the first result shown.
 
-An earlier run solved 71 of 76 (93.4%). The five failures were three
-repeating-key XOR and two substitution challenges. XOR key bytes had been chosen
-from letter statistics only, so a byte one bit off (which swaps the case of
-letters) could win. Key bytes are now scored with English character frequency
-including the space and refined on the whole text. Substitution now uses more
-restarts. Because these challenges are generated by the project itself, 100%
-here does not mean every real CTF challenge will be solved.
+The three unsolved challenges are all hand-written multi-layer chains. For each
+one the benchmark records why the search stopped:
+
+| Challenge | What happened | Cause |
+|---|---|---|
+| Reversed Base64 (no `=` padding) | Search stopped after 1 state | The reversed text still looks like valid Base64, so only the Base64 decoder is tried. It gives unreadable bytes and the Reverse plugin never runs. |
+| Base64 → Caesar → Base64 | Search stopped after 2 states | After the first Base64 layer, the Caesar-shifted text still looks like Base64. Decoding it gives bytes, not text, so the search has nothing left to try. |
+| Hex → Atbash → Base32 | No answer after 347 states | The Atbash step is tried and gives the right Base32 text. But every Caesar and Affine key also gives text that looks like Base32, so more than 300 states compete for a beam of 5 and the right one is dropped. |
+
+The first two have the same root cause. When data looks like an encoding,
+CipherMind tries only the matching decoder. This keeps the search small and
+fast, but it means a classical cipher or a reversal hidden *between* two
+encodings can be missed. The third shows the limit of a narrow beam: a letter
+cipher applied to Base32 text cannot be told apart from its wrong keys until the
+next layer is decoded. Both limits are listed in Section 5.2.
+
+An earlier run of the generated set solved 71 of 76 (93.4%). The five failures
+were three repeating-key XOR and two substitution challenges. XOR key bytes had
+been chosen from letter statistics only, so a byte one bit off (which swaps the
+case of letters) could win. Key bytes are now scored with English character
+frequency including the space and refined on the whole text. Substitution now
+uses more restarts. Because both sets were written by the project team, these
+numbers do not mean that every real CTF challenge will be solved.
 
 # IV. Usage Guide
 
@@ -430,7 +476,7 @@ shows the honest result for AES-encrypted data.
 
 ```bash
 python3 -m compileall -q .                 # syntax check of every file
-python3 -m unittest discover -s tests      # 191 unit tests
+python3 -m unittest discover -s tests      # 208 unit tests
 python3 benchmark/run_benchmark.py         # writes benchmark/results.md and .csv
 ```
 
@@ -442,13 +488,13 @@ CipherMind meets its objectives:
 
 | Objective | Result |
 |---|---|
-| Plugin interface | Done. 19 plugins plus keyed Caesar and Affine variants; new ciphers need one class. |
+| Plugin interface | Done. 19 plugins plus keyed Caesar and Affine variants; new ciphers need one class. A developer guide shows how. |
 | Multi-layer search | Done. Bounded beam search with SHA-256 de-duplication, limits and early stopping. |
 | Scoring and validation | Done. Three status labels; VERIFIED always needs a hard check and a chain re-run. |
 | Coverage | Done. 12 encodings, 5 classical ciphers, XOR, hash audit, 3 RSA weaknesses, AES-ECB detection. |
 | Explanations | Done. Steps in order with keys, plain-language web page and solve scripts. |
 | Two interfaces | Done. Command line and web page, both using the same engine. |
-| Honest measurement | Done. 191 unit tests and a 76-challenge benchmark (100%), with known limits documented. |
+| Honest measurement | Done. 208 unit tests and a 112-challenge benchmark (97.3%), with the reason recorded for each failure. |
 
 The most important design decision was to keep the tool honest. A result is
 called *verified* only when it has been proved, every unsolved case is reported
@@ -459,24 +505,35 @@ as unsolved, and secure cryptography is never presented as broken.
 - A very short text XOR-encrypted with an unknown multi-byte key (for example a
   five-letter word) cannot be solved reliably, because many keys give readable
   letters.
-- A classical cipher hidden *between* two encodings can be missed when the
-  middle layer also looks like valid Base64.
-- The benchmark is generated by the project itself. It measures coverage of
-  known techniques, not performance on unseen real competitions.
+- A classical cipher or a reversal hidden *between* two encodings can be missed.
+  Either the middle layer still looks like valid Base64, so only the Base64
+  decoder is tried, or the right key is dropped from the beam because every
+  wrong key looks just as promising. This caused the three benchmark failures
+  (Section 3.9).
+- Both benchmark sets were written by the project team. They measure coverage
+  of known techniques, not performance on unseen real competitions.
 - Correctly used AES and properly generated RSA cannot be broken, by design.
 
 ## 5.3 Future work
 
 - Add further RSA weakness checks from the literature: Wiener's attack on small
   private exponents [19], Håstad's broadcast attack [20], common-modulus attacks
-  and small-factor search, each with the same re-encryption proof.
+  and small-factor search, each with the same re-encryption proof. The Chinese
+  remainder theorem needed for Håstad's attack is already in `maths/`.
 - Add an educational CBC padding-oracle helper for local practice servers [21].
 - Handle a classical cipher between two encodings, for example by allowing cheap
   classical plugins on encoded-looking data at a higher cost.
 - Add a step-by-step workbench for building and inspecting a chain by hand. An
   early prototype is kept on the `frontend-workbench` branch of the repository.
 - Extend the benchmark with published educational challenges (picoCTF [2],
-  CryptoHack [3]) so results are not limited to self-generated data.
+  CryptoHack [3]) so results are not limited to challenges written by the team.
+- Improve the search itself: go back and try another branch when a chain reaches
+  a dead end, and drop branches that cannot lead to text.
+- Add more hard checks for the *verified* label, such as a known file signature
+  or valid JSON, so that answers without a flag format can also be proved.
+- Check AES challenges that give the key or reuse a CTR nonce, where the
+  message can be recovered without breaking AES.
+- Package the tool so it installs as a single `ciphermind` command.
 - Use machine learning to identify classical cipher types before searching
   [22], [23].
 - Optional, off-by-default lookups in public factor databases such as FactorDB

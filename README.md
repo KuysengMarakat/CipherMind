@@ -25,6 +25,7 @@ input_intelligence/  Profiles input: character set, entropy, formats
 plugins/             One class per encoding, cipher or attack
 classical/           Classical cipher maths and attacks
 modern/              RSA/AES weakness checks, hashes, and a key-based toolbox
+maths/               Number theory: extended GCD, modular inverse, CRT, integer root
 scoring/             Judges how English-like a result is
 validation/          VERIFIED / PARTIALLY VERIFIED / UNSOLVED rules
 reporting/           Solve-script generator
@@ -38,7 +39,8 @@ data/                English word and quadgram lists
 ```
 
 A full guide to the code, with where to start reading, is in
-[docs/architecture.md](docs/architecture.md).
+[docs/architecture.md](docs/architecture.md). To add your own encoding or cipher,
+follow [docs/plugin-developer-guide.md](docs/plugin-developer-guide.md).
 
 The final project report is in Word, [docs/final-report.docx](docs/final-report.docx),
 and PDF, [docs/final-report.pdf](docs/final-report.pdf). Both are built from
@@ -171,14 +173,17 @@ python3 -m unittest discover -s tests
 
 ## Benchmark
 
-A labelled set of CTF-style challenges measures the tool honestly:
+A labelled set of 112 CTF-style challenges measures the tool honestly: 76 made
+by a seeded generator and 36 written by hand.
 
 ```bash
 python3 benchmark/run_benchmark.py
 ```
 
-It writes `benchmark/results.md` (solve rate per category) and
-`benchmark/results.csv`. See [benchmark/README.md](benchmark/README.md).
+It writes `benchmark/results.md` (solve rate per category and per source, plus
+the reason for every unsolved challenge) and `benchmark/results.csv`. The
+current result is 109 of 112 solved (97.3%). See
+[benchmark/README.md](benchmark/README.md).
 
 ---
 
