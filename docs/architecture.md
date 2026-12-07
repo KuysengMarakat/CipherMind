@@ -77,7 +77,6 @@ flows through the system, and where to start reading.
 | `tests/` | Automated unit tests (`python3 -m unittest discover -s tests`) |
 | `benchmark/` | Generated and hand-written challenge sets, runner, and results (solve rate by category and source, with a reason for each failure) |
 | `docs/` | This guide, the plugin developer guide, the final report, and notes on modern cryptography |
-| `scripts/manual_checks/` | Older print-style check scripts, kept for reference (not part of the tests) |
 | `data/` | English quadgram and word lists used for scoring |
 
 ## Design rules followed in the code
