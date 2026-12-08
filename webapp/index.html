@@ -58,6 +58,9 @@
               <label class="field-label" for="flag">Flag starts with</label>
               <input id="flag" name="flag_prefix" class="flag" type="text" spellcheck="false" autocomplete="off" placeholder="CTF{…" />
               <p class="hint">Leave empty to detect CTF{, flag{, picoCTF{, HTB{ and THM{ automatically.</p>
+              <label class="field-label" for="wordlist">Password list (for hashes)</label>
+              <input id="wordlist" name="wordlist" class="flag" type="text" spellcheck="false" autocomplete="off" placeholder="/path/to/rockyou.txt" />
+              <p class="hint">Optional. A file on this computer, one word per line, used only when the input is a hash. Download a list such as rockyou.txt and give its path here to crack more hashes.</p>
             </div>
           </details>
 

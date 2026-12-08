@@ -126,6 +126,53 @@ class SimpleApiTests(unittest.TestCase):
         self.assertEqual(result["method"], "RSA")
         self.assertTrue(result["steps"][0]["title"].startswith("RSA weakness"))
 
+    def test_hash_not_in_wordlist_is_called_a_hash(self):
+        # The value from the web page: MD5-length, not a common password.
+        result = solve_for_people("cc5de99bd566494e901778593147050a")
+        self.assertEqual(result["status"], "unsolved")
+        self.assertEqual(result["method"], "Hash")
+        self.assertIn("hash", result["note"])
+        self.assertIn("MD5", result["note"])
+        self.assertNotIn("AES", result["note"])
+
+    def test_common_password_hash_is_still_solved(self):
+        import hashlib
+
+        result = solve_for_people(hashlib.md5(b"password").hexdigest())
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["answer"], "password")
+
+    def test_wordlist_cracks_a_hash_not_in_the_default_list(self):
+        import hashlib
+        import os
+        import tempfile
+
+        secret = "zq7-not-a-common-word"           # not in the built-in lists
+        digest = hashlib.md5(secret.encode()).hexdigest()
+
+        # Without a wordlist: not solved.
+        self.assertEqual(solve_for_people(digest)["status"], "unsolved")
+
+        # With a wordlist that contains the word: solved.
+        handle = tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False)
+        handle.write("first\nsecond\n" + secret + "\n")
+        handle.close()
+        try:
+            result = solve_for_people(digest, wordlist=handle.name)
+            self.assertEqual(result["status"], "verified")
+            self.assertEqual(result["answer"], secret)
+            self.assertEqual(result["method"], "Hash")
+        finally:
+            os.unlink(handle.name)
+
+    def test_missing_wordlist_gives_a_friendly_error(self):
+        import hashlib
+
+        digest = hashlib.md5(b"anything").hexdigest()
+        result = solve_for_people(digest, wordlist="/no/such/file.txt")
+        self.assertEqual(result["status"], "unsolved")
+        self.assertIn("not found", result["note"])
+
     def test_flag_prefix_option(self):
         self.assertEqual(flag_pattern("HTB{"), r"HTB\{[^}]*\}")
         self.assertEqual(flag_pattern("HTB"), r"HTB\{[^}]*\}")

@@ -10,6 +10,7 @@
   const form = $('ask');
   const input = $('input');
   const flag = $('flag');
+  const wordlist = $('wordlist');
   const solveBtn = $('solve');
   const solveLabel = solveBtn.querySelector('.btn-label');
   const inputError = $('input-error');
@@ -158,7 +159,11 @@
       const response = await fetch('/api/solve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input: text, flag_prefix: flag.value.trim() || null }),
+        body: JSON.stringify({
+          input: text,
+          flag_prefix: flag.value.trim() || null,
+          wordlist: wordlist.value.trim() || null,
+        }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data || data.error) {

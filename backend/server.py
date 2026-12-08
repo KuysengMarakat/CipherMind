@@ -118,7 +118,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(text, str) or not text.strip():
                 self._send_json({"error": "Paste a challenge first."}, status=400)
                 return
-            self._send_json(simple_api.solve_for_people(text, payload.get("flag_prefix")))
+            self._send_json(simple_api.solve_for_people(
+                text, payload.get("flag_prefix"), payload.get("wordlist")
+            ))
         except (ValueError, TypeError, AttributeError):
             self._send_json({"error": "The request could not be read."}, status=400)
         except Exception as error:  # keep the server alive on engine errors

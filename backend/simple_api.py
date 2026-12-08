@@ -196,7 +196,7 @@ def _looks_like_digest(text):
     return formats if printable < 0.9 else []
 
 
-def _solve_hash(text, formats):
+def _solve_hash(text, formats, wordlist=None):
     if formats[0] in ("bcrypt", "Argon2id", "Argon2i", "Argon2d"):
         return _result(
             "unsolved",
@@ -204,26 +204,62 @@ def _solve_hash(text, formats):
                  "Hashes cannot be turned back into the password, so it can't be recovered here.",
             method="Hash",
         )
-    result = crack_raw_digest(text)
+    # With a user wordlist, search deep into it (big lists such as rockyou are
+    # sorted by how common each password is, so the useful ones are near the
+    # top). Without one, cover the built-in words and their leetspeak variants.
+    # The no-wordlist cap is kept modest so an uncrackable value still returns
+    # quickly in the browser: some hash lengths (e.g. MD5) also check the slow
+    # pure-Python NTLM/MD4, and 100k candidates keeps the worst case near 2 s
+    # while still reaching every built-in leetspeak variant.
+    budget = 2_000_000 if wordlist else 100_000
+    try:
+        result = crack_raw_digest(text, wordlist_path=wordlist, max_candidates=budget)
+    except FileNotFoundError:
+        return _result(
+            "unsolved",
+            note=f"The password list file was not found: {wordlist}. "
+                 "Check the path, or leave the Password list box empty.",
+            method="Hash",
+        )
     if not result["matched"]:
         return None
+    # The word may come from the user's own list or the built-in one.
+    where = ("the password list you gave" if "built-in" not in result["source"]
+             and "dictionary" not in result["source"] else "a built-in list")
     steps = [
         {"title": f"Hash identified: {', '.join(formats)}",
          "how": f"{len(text)} hex characters is the length of this hash type.",
          "output": text},
-        {"title": "Common password matched",
-         "how": f"A hash cannot be reversed, so common passwords were hashed with {result['algorithm']} "
-                "until one gave exactly this value.",
+        {"title": "Password found",
+         "how": f"A hash cannot be reversed, so words from {where} were hashed with "
+                f"{result['algorithm']} until one gave exactly this value.",
          "output": result["candidate"]},
     ]
     return _result("verified", result["candidate"], steps, method="Hash")
 
 
-def solve_for_people(text, flag_prefix=None):
+def hash_not_found_note(formats):
+    """Explain a hash that no guess matched.
+
+    A value of this length could also be encrypted data (AES output comes in
+    16-byte blocks, and 16, 32, 48 or 64 bytes match MD5, SHA-256, SHA-384 and
+    SHA-512), so the note names both possibilities honestly.
+    """
+    kinds = " or ".join(formats)
+    return (f"This looks like a hash (type: {kinds}), or possibly encrypted data. "
+            "Neither can be turned back into the original message: a hash is one-way, "
+            "and encryption needs the key. Common passwords and dictionary words were "
+            "tried against the hash and none matched, so the original is not a common "
+            "word. To crack more, put the path to a bigger password list (such as "
+            "rockyou.txt) in the Password list box under Options.")
+
+
+def solve_for_people(text, flag_prefix=None, wordlist=None):
     """Main entry point for the simple page."""
     started = time.monotonic()
     text = (text or "").strip()
     pattern = flag_pattern(flag_prefix)
+    wordlist = wordlist.strip() if isinstance(wordlist, str) and wordlist.strip() else None
 
     if looks_like_rsa(text):
         result = _solve_rsa(text, pattern)
@@ -231,9 +267,11 @@ def solve_for_people(text, flag_prefix=None):
         result = None
         formats = _looks_like_digest(text)
         if formats:
-            result = _solve_hash(text, formats)
+            result = _solve_hash(text, formats, wordlist=wordlist)
         if result is None:
-            result = _solve_chain(text, pattern)
+            # A hash that was not found still goes through the search (in case
+            # it was not really a hash), but the search must know what it was.
+            result = _solve_chain(text, pattern, hash_formats=formats)
 
     result["elapsed_ms"] = int((time.monotonic() - started) * 1000)
     return result
@@ -273,7 +311,7 @@ def already_plain_text(text):
     return letters >= 2 and calculate_word_score(data) >= 0.99
 
 
-def _solve_chain(text, pattern):
+def _solve_chain(text, pattern, hash_formats=None):
     flag = re.search(pattern, text)
     if flag and flag.group(0) == text.strip():
         return _result(
@@ -301,10 +339,17 @@ def _solve_chain(text, pattern):
                 "unsolved",
                 note="This already reads as plain English, so there was nothing to decode.",
             )
-        note = plain_encryption_note(text) or (
-            "Try setting the flag format under Options, or check that the whole challenge was pasted."
+        note = plain_encryption_note(text)
+        # Repeated 16-byte blocks are a sign of AES in ECB mode, which a hash
+        # never has, so that evidence wins over the hash guess.
+        if note and "repeat" in note:
+            return _result("unsolved", note=note)
+        if hash_formats:
+            return _result("unsolved", note=hash_not_found_note(hash_formats), method="Hash")
+        return _result(
+            "unsolved",
+            note=note or "Try setting the flag format under Options, or check that the whole challenge was pasted.",
         )
-        return _result("unsolved", note=note)
 
     outputs = _rerun_outputs(text, best.steps)
     steps = []

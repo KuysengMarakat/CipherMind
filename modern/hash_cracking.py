@@ -7,12 +7,46 @@ hashes candidate passwords and compares the results.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import os
 from pathlib import Path
 import struct
 from typing import Iterable, Optional
 
 from modern.hash_identifier import identify_hash
+
+
+# Common leetspeak letter swaps, used to turn a dictionary word into the
+# password that was really used, for example "alpha" -> "@lph4".
+LEET_MAP = {
+    "a": ("@", "4"), "e": ("3",), "i": ("1", "!"), "o": ("0",),
+    "s": ("$", "5"), "t": ("7",), "l": ("1",), "g": ("9",), "b": ("8",),
+}
+
+
+def leet_variants(word, max_combinations=64):
+    """Yield leetspeak variants of one short word (each letter kept or swapped).
+
+    Only short words are expanded, and a word is skipped when it would make
+    more than max_combinations variants, so the work stays bounded.
+    """
+    if not word or len(word) > 12:
+        return
+    choices = []
+    total = 1
+    for char in word:
+        swaps = LEET_MAP.get(char.lower())
+        options = (char,) + swaps if swaps else (char,)
+        choices.append(options)
+        total *= len(options)
+        if total > max_combinations:
+            return
+    if total <= 1:
+        return
+    for combo in itertools.product(*choices):
+        variant = "".join(combo)
+        if variant != word:
+            yield variant
 
 
 # Small, predictable first-pass list. The bundled English dictionary is tried
@@ -163,6 +197,21 @@ def _candidate_sources(wordlist_path: Optional[str] = None, include_dictionary: 
                     if candidate and candidate not in seen:
                         seen.add(candidate)
                         yield candidate, "bundled English dictionary"
+
+    # Last pass: leetspeak variants of the common words and the dictionary
+    # ("alpha" -> "@lph4"). Kept last so plain-word recovery is unchanged; a
+    # larger candidate budget is needed to reach these.
+    leet_bases = list(COMMON_CANDIDATES)
+    if include_dictionary:
+        dictionary = Path(__file__).resolve().parent.parent / "data" / "english_words.txt"
+        if dictionary.is_file():
+            with dictionary.open("r", encoding="utf-8", errors="replace") as handle:
+                leet_bases.extend(line.rstrip("\r\n") for line in handle if line.strip())
+    for base in leet_bases:
+        for candidate in leet_variants(base):
+            if candidate not in seen:
+                seen.add(candidate)
+                yield candidate, "built-in leetspeak mutations"
 
 
 def crack_raw_digest(
