@@ -8,8 +8,11 @@ Two challenge sets are used:
 A challenge counts as SOLVED when the expected plaintext is recovered.
 For long English texts a >=95% character match counts as solved, because
 substitution attacks can leave one or two letters wrong. Challenges with no
-expected answer (strong keys, random bytes) are the opposite test: success
-means the tool does NOT claim a verified answer.
+expected answer (strong keys, random bytes, hashes of random secrets) are the
+opposite test: success means the tool does NOT claim a verified answer.
+
+Weak-RSA and hash challenges are generated here (make_rsa_challenges,
+make_hash_challenges). Hashes go through the same solver as the web page.
 
 Usage:
     python3 benchmark/run_benchmark.py
@@ -17,6 +20,7 @@ Writes benchmark/results.md and benchmark/results.csv.
 """
 
 import csv
+import hashlib
 import os
 import random
 import sys
@@ -175,6 +179,63 @@ def solved_by_rsa(text, expected):
     return False, elapsed, "no RSA weakness check recovered the message"
 
 
+def make_hash_challenges(seed=11):
+    """Hash challenges: (algorithm, digest, expected password or None).
+
+    The passwords come from the tool's built-in lists in different ways (a
+    common password, a capitalised word with a suffix, a dictionary word,
+    leetspeak), so each part of the guessing is measured. Hashes of random
+    secrets are the negative test: no guess can match them, so success
+    means the tool does NOT claim an answer.
+    """
+    from modern.hash_cracking import md4
+
+    makers = {
+        "MD5": lambda s: hashlib.md5(s.encode()).hexdigest(),
+        "SHA-1": lambda s: hashlib.sha1(s.encode()).hexdigest(),
+        "SHA-224": lambda s: hashlib.sha224(s.encode()).hexdigest(),
+        "SHA-256": lambda s: hashlib.sha256(s.encode()).hexdigest(),
+        "SHA-384": lambda s: hashlib.sha384(s.encode()).hexdigest(),
+        "SHA-512": lambda s: hashlib.sha512(s.encode()).hexdigest(),
+        "NTLM": lambda s: md4(s.encode("utf-16le")).hex(),
+    }
+    crackable = [
+        ("MD5", "letmein"),         # common password
+        ("SHA-1", "dragon"),        # common password
+        ("SHA-224", "computer"),    # common password
+        ("SHA-256", "Welcome123"),  # capitalised + suffix
+        ("SHA-384", "Secret!"),     # capitalised + symbol
+        ("SHA-512", "sunflower"),   # bundled English dictionary
+        ("NTLM", "monkey"),         # Windows NTLM
+        ("SHA-256", "p@ssw0rd"),    # leetspeak
+    ]
+    challenges = [(name, makers[name](word), word) for name, word in crackable]
+
+    rng = random.Random(seed)
+    alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    for name in ("MD5", "SHA-256", "SHA-512"):
+        secret = "".join(rng.choice(alphabet) for _ in range(20))
+        challenges.append((name, makers[name](secret), None))
+    return challenges
+
+
+def solved_by_hash(digest, expected):
+    """Run a hash through the web page's solver. Returns (solved, seconds, reason)."""
+    from backend.simple_api import solve_for_people
+
+    start = time.monotonic()
+    result = solve_for_people(digest)
+    elapsed = time.monotonic() - start
+    if expected is None:
+        # Random secret: success = no answer is claimed.
+        if result["answer"] is not None:
+            return False, elapsed, f"claimed an answer for a random secret: {result['answer']!r}"
+        return True, elapsed, ""
+    if result["status"] == "verified" and result["answer"] == expected:
+        return True, elapsed, ""
+    return False, elapsed, f"password not recovered (status: {result['status']})"
+
+
 def run_all():
     """Run every challenge. Returns one dict per challenge."""
     rows = []
@@ -194,6 +255,16 @@ def run_all():
             "id": f"R{number:02d}", "source": "generated",
             "category": "rsa_strong" if expected is None else "rsa",
             "cipher": weakness, "layers": "-",
+            "solved": solved, "rank": "-", "seconds": secs,
+            "failure_reason": reason,
+        })
+
+    for number, (algorithm, digest, expected) in enumerate(make_hash_challenges(), start=1):
+        solved, secs, reason = solved_by_hash(digest, expected)
+        rows.append({
+            "id": f"X{number:02d}", "source": "generated",
+            "category": "hash_strong" if expected is None else "hash",
+            "cipher": algorithm, "layers": "-",
             "solved": solved, "rank": "-", "seconds": secs,
             "failure_reason": reason,
         })
@@ -222,7 +293,7 @@ def summary_table(rows, column, title):
 
 
 # Categories where there is nothing to find.
-NEGATIVE = ("rsa_strong", "not_breakable")
+NEGATIVE = ("rsa_strong", "not_breakable", "hash_strong")
 
 
 def main():

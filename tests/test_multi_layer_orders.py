@@ -81,11 +81,26 @@ class AnyOrderTests(unittest.TestCase):
             with self.subTest(chain=" -> ".join(chain)):
                 self.assertTrue(solved(chain))
 
-    @unittest.expectedFailure
-    def test_known_limit_cipher_between_encodings(self):
-        # Known beam-search limit: the middle ROT13 layer also looks like
-        # valid Base64, so only Base64 decoding is tried on it.
-        self.assertTrue(solved(["b64", "rot13", "hex"]))
+    def test_keyless_cipher_between_encodings(self):
+        # The middle layer still looks like an encoding (ROT13 of Base64 is
+        # valid Base64), so a direct decode gives junk. The search must try
+        # Reverse / Atbash / Caesar there and keep the one that decodes.
+        chains = [
+            ["b64", "rot13", "hex"],
+            ["b64", "caesar5", "b64"],
+            ["b64", "caesar5", "hex"],
+            ["b32", "atbash", "hex"],
+            ["b32", "rot13", "b64"],
+            ["b64", "atbash", "b32"],
+            ["b64", "reverse", "b64"],
+            ["hex", "reverse", "b64"],
+            # Atbash on hex text gives letters outside a-f, so the middle
+            # layer first looks like Base64, not hex.
+            ["hex", "atbash", "b64"],
+        ]
+        for chain in chains:
+            with self.subTest(chain=" -> ".join(chain)):
+                self.assertTrue(solved(chain))
 
 
 if __name__ == "__main__":

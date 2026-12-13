@@ -184,8 +184,9 @@ def handwritten():
     add("multi_layer", "decimal -> base64", 2, to_decimal(b64(f3)), f3)
     add("multi_layer", "hex -> base32 -> base64 -> caesar", 4,
         to_hex(b32(b64(caesar_encrypt(f1, 9)))), f1)
-    # A cipher in the middle of two encodings: we expected these to be hard,
-    # because the middle text does not look like English or like a flag.
+    # A cipher in the middle of two encodings. These used to fail: the middle
+    # text looks like an encoding, so only its decoder was tried. The search
+    # now also tries keyless ciphers there (CandidateGenerator.hidden_layer_candidates).
     add("multi_layer", "base64 -> caesar -> base64", 3,
         b64(caesar_encrypt(b64(f2), 5)), f2)
     add("multi_layer", "hex -> atbash -> base32", 3,

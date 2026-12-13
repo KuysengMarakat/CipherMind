@@ -45,7 +45,7 @@ project demo. Runs on the user's own machine; not deployed publicly.
   a bounded dictionary check, AES/ECB detection. Correct AES/RSA are never "decrypted".
 - Status labels: Verified, Partially verified, Unsolved.
 - Known limits: very short Vigenère/substitution text, repeating-key XOR without a flag prefix,
-  a cipher hidden between two encodings.
+  a keyed cipher (Affine, Vigenère, XOR, substitution) hidden between two encodings.
 - One web surface: a simple paste-and-solve page.
 
 ## Brand Commitments
@@ -56,7 +56,7 @@ owner wants interfaces that are very simple and uncluttered, in plain words.
 
 ## Evidence on Hand
 
-- Benchmark: `benchmark/results.md` (112 challenges, 76 generated and 36 hand-written; 109 solved, with the reason recorded for each failure).
+- Benchmark: `benchmark/results.md` (123 challenges, 87 generated and 36 hand-written, including weak RSA and hashes; all 123 solved, and the runner records the reason for any failure).
 - Tests: `tests/` (automated unit tests).
 - Sample challenges: the "Try an example" list in `webapp/app.js`.
 No user testimonials or external usage data exist; do not invent them.

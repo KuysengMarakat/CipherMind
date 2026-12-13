@@ -10,6 +10,8 @@ class AtbashPlugin(Plugin):
 
     cost = 1
 
+    keeps_encoding_alphabet = True
+
     # Check whether input is suitable for Atbash
     def detect(self, state):
 

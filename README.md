@@ -149,13 +149,17 @@ encryption and cannot be read without the key.
 
 - **Encodings:** Base64, Base32, Base58, Base85, hexadecimal, binary, octal,
   decimal, URL encoding, HTML entities, Morse code, reversed text.
-- **Stacked layers:** for example hex → Base64 → ROT13, up to four deep.
+- **Stacked layers:** for example hex → Base64 → ROT13, up to four deep,
+  including a Caesar, Atbash or reversal step between two encodings (for
+  example Base64 → ROT13 → Base64).
 - **Classical ciphers:** Caesar/ROT13, Atbash, Affine, Vigenère, simple
   substitution, single-byte and repeating-key XOR.
 - **Weak RSA:** small exponent, primes that are too close together, and two
   keys that share a prime. Each answer is proved by encrypting it again.
-- **Hashes:** identifies the likely type and tries a small list of common
-  passwords.
+- **Hashes:** identifies the likely type and tries common passwords,
+  dictionary words and their leetspeak forms (or your own password list).
+  A hash cannot be reversed, so a password that is in no list stays
+  *Not solved*, and the page shows what was tried.
 
 ## What the status means
 
@@ -173,12 +177,12 @@ If your competition uses another flag format, type its prefix (for example
 ## Check that everything works
 
 ```bash
-python -m unittest discover -s tests       # 208 unit tests
-python benchmark/run_benchmark.py          # 112 challenges, about 45 seconds
+python -m unittest discover -s tests       # 212 unit tests
+python benchmark/run_benchmark.py          # 123 challenges, about 45 seconds
 ```
 
-The benchmark has 76 generated and 36 hand-written challenges. The current
-result is 109 of 112 solved (97.3%). It writes `benchmark/results.md` with the
+The benchmark has 87 generated and 36 hand-written challenges. The current
+result is 123 of 123 solved (100%). It writes `benchmark/results.md` with the
 reason for each unsolved challenge. See [benchmark/README.md](benchmark/README.md).
 
 ---

@@ -8,6 +8,8 @@ class ReversePlugin(Plugin):
 
     cost = 1
 
+    keeps_encoding_alphabet = True
+
     # Check whether reversing is worth trying
     def detect(self, state):
 

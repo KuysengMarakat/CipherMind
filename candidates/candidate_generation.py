@@ -206,7 +206,103 @@ class CandidateGenerator:
         return printable_ratio >= 0.90
 
     # ======================================
-    # 5. GENERATE CANDIDATES
+    # 5. CHECK WHETHER A LAYER DECODES CLEANLY
+    # ======================================
+
+    # Share of printable bytes a decode needs before it counts as clean.
+    READABLE_RATIO = 0.90
+
+    @staticmethod
+    def printable_ratio(data):
+        """Share of bytes that are printable ASCII, tab or newline."""
+        if not data:
+            return 0.0
+        printable = sum(32 <= b <= 126 or b in (9, 10, 13) for b in data)
+        return printable / len(data)
+
+    def decodes_cleanly(self, state, input_mode, min_length=1):
+        """
+        True when a cheap decoder for input_mode turns state into readable
+        bytes (text, or another printable encoding layer).
+
+        Only cost-1 decoders are used, never the slow attacks, so this is
+        safe to call for every search state.
+        """
+        for plugin in self.plugins:
+            if getattr(plugin, "input_mode", "text") != input_mode:
+                continue
+            if getattr(plugin, "cost", 1) > 1:
+                continue
+            try:
+                if plugin.detect(state) < self.threshold:
+                    continue
+                decoded = plugin.apply(state)
+            except Exception:
+                continue
+            if isinstance(decoded, str):
+                decoded = decoded.encode("utf-8")
+            if (
+                isinstance(decoded, bytes)
+                and len(decoded) >= min_length
+                and self.printable_ratio(decoded) >= self.READABLE_RATIO
+            ):
+                return True
+        return False
+
+    def hidden_layer_candidates(self, state, input_mode, max_plugin_cost=None):
+        """
+        Keyless transforms that reveal a clean encoding layer.
+
+        Text such as reversed Base64, or Base64 put through Caesar, still
+        looks like Base64, so a direct decode gives junk. When that happens,
+        try each alphabet-keeping transform (Reverse, Atbash, Caesar) and
+        keep the ones whose output then decodes cleanly.
+        """
+        if self.decodes_cleanly(state, input_mode):
+            return []
+
+        found = []
+        for plugin in self.plugins:
+            if not getattr(plugin, "keeps_encoding_alphabet", False):
+                continue
+            if not self.is_cost_allowed(plugin, max_plugin_cost):
+                continue
+            try:
+                confidence = plugin.detect(state)
+                if confidence < self.threshold:
+                    continue
+                transformed = plugin.apply(state)
+                if isinstance(transformed, bytes):
+                    transformed = transformed.decode("utf-8")
+            except Exception:
+                continue
+            if transformed == state:
+                continue
+            # The revealed layer is usually the same encoding (reversed
+            # Base64 is Base64), but not always: Atbash on hex text gives
+            # letters outside a-f, so it first looks like Base64. Check the
+            # same encoding first, then whatever the new text looks like.
+            reveal_mode = input_mode
+            if not self.decodes_cleanly(transformed, input_mode, min_length=4):
+                try:
+                    reveal_mode = self.detect_input_mode(transformed)
+                except (TypeError, ValueError):
+                    continue
+                if reveal_mode == input_mode or reveal_mode not in self.ENCODED_MODES:
+                    continue
+            # A few readable bytes can appear by chance, so ask for at
+            # least four before trusting the decode.
+            if self.decodes_cleanly(transformed, reveal_mode, min_length=4):
+                found.append({
+                    "name": plugin.name,
+                    "confidence": confidence,
+                    "cost": getattr(plugin, "cost", 1),
+                    "plugin": plugin,
+                })
+        return found
+
+    # ======================================
+    # 6. GENERATE CANDIDATES
     # ======================================
 
     def generate(
@@ -294,7 +390,17 @@ class CandidateGenerator:
 
             })
 
-        # STEP 5: Sort by computational cost.
+        # STEP 5: A keyless cipher may sit between two encodings
+        # (reversed Base64, Caesar-shifted Base64, ...).
+
+        if input_mode in self.ENCODED_MODES:
+            candidates.extend(
+                self.hidden_layer_candidates(
+                    state, input_mode, max_plugin_cost=max_plugin_cost
+                )
+            )
+
+        # STEP 6: Sort by computational cost.
 
         candidates.sort(
             key=lambda item: item["cost"]

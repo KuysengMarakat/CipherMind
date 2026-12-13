@@ -9,6 +9,8 @@ class CaesarPlugin(Plugin):
 
     cost = 1
 
+    keeps_encoding_alphabet = True
+
     # Create a plugin for a specific shift
     def __init__(self, shift=0):
 

@@ -197,13 +197,20 @@ def _looks_like_digest(text):
 
 
 def _solve_hash(text, formats, wordlist=None):
+    """Try to recover the password behind a hash.
+
+    Returns ``(result, crack)``. ``result`` is a finished result dict, or None
+    to mean "no match here, let the decode search try too". ``crack`` is the
+    raw crack_raw_digest() dict when a guessing pass ran (so the caller can
+    report how many candidates were tried), else None.
+    """
     if formats[0] in ("bcrypt", "Argon2id", "Argon2i", "Argon2d"):
         return _result(
             "unsolved",
             note="This is a password hash that is designed to be slow to check. "
                  "Hashes cannot be turned back into the password, so it can't be recovered here.",
             method="Hash",
-        )
+        ), None
     # With a user wordlist, search deep into it (big lists such as rockyou are
     # sorted by how common each password is, so the useful ones are near the
     # top). Without one, cover the built-in words and their leetspeak variants.
@@ -220,9 +227,9 @@ def _solve_hash(text, formats, wordlist=None):
             note=f"The password list file was not found: {wordlist}. "
                  "Check the path, or leave the Password list box empty.",
             method="Hash",
-        )
+        ), None
     if not result["matched"]:
-        return None
+        return None, result
     # The word may come from the user's own list or the built-in one.
     where = ("the password list you gave" if "built-in" not in result["source"]
              and "dictionary" not in result["source"] else "a built-in list")
@@ -235,7 +242,40 @@ def _solve_hash(text, formats, wordlist=None):
                 f"{result['algorithm']} until one gave exactly this value.",
          "output": result["candidate"]},
     ]
-    return _result("verified", result["candidate"], steps, method="Hash")
+    return _result("verified", result["candidate"], steps, method="Hash"), result
+
+
+def _hash_unsolved(text, formats, crack, wordlist=None):
+    """A recognised hash that no password matched: show what was tried.
+
+    A bare "Not solved" reads like a failure, so state the two honest facts as
+    steps instead: the value was identified as a one-way hash, and a bounded
+    list of password guesses was hashed and compared without a match. The
+    explanation note still follows with what the value is and how to try harder.
+    """
+    tested = crack.get("tested", 0) if crack else 0
+    budget_hit = bool(crack and crack.get("limit_reached"))
+    where = "common passwords, dictionary words, and leetspeak variants"
+    if wordlist:
+        where = "the password list you gave, plus " + where
+    tried = f"{tested:,} password guess" + ("" if tested == 1 else "es")
+    how_crack = (
+        f"A hash cannot be reversed, so {tried} ({where}) were hashed and "
+        "compared with this value. None of them produced it"
+        + (", and the guess limit was reached before the lists ran out."
+           if budget_hit else ".")
+    )
+    steps = [
+        {"title": f"Identified as {', '.join(formats)}",
+         "how": f"{len(text)} hex characters, and the bytes are not readable "
+                "text, so this is a one-way hash (or encrypted data), not an "
+                "encoding that can be turned back.",
+         "output": preview(text)},
+        {"title": "Tried to recover the original by guessing",
+         "how": how_crack,
+         "output": "No guess matched."},
+    ]
+    return _result("unsolved", steps=steps, note=hash_not_found_note(formats), method="Hash")
 
 
 def hash_not_found_note(formats):
@@ -265,13 +305,17 @@ def solve_for_people(text, flag_prefix=None, wordlist=None):
         result = _solve_rsa(text, pattern)
     else:
         result = None
+        crack = None
         formats = _looks_like_digest(text)
         if formats:
-            result = _solve_hash(text, formats, wordlist=wordlist)
+            result, crack = _solve_hash(text, formats, wordlist=wordlist)
         if result is None:
             # A hash that was not found still goes through the search (in case
-            # it was not really a hash), but the search must know what it was.
-            result = _solve_chain(text, pattern, hash_formats=formats)
+            # it was not really a hash), but the search must know what it was
+            # and how far the guessing got, so it can explain the result.
+            result = _solve_chain(
+                text, pattern, hash_formats=formats, crack=crack, wordlist=wordlist
+            )
 
     result["elapsed_ms"] = int((time.monotonic() - started) * 1000)
     return result
@@ -311,7 +355,7 @@ def already_plain_text(text):
     return letters >= 2 and calculate_word_score(data) >= 0.99
 
 
-def _solve_chain(text, pattern, hash_formats=None):
+def _solve_chain(text, pattern, hash_formats=None, crack=None, wordlist=None):
     flag = re.search(pattern, text)
     if flag and flag.group(0) == text.strip():
         return _result(
@@ -345,7 +389,7 @@ def _solve_chain(text, pattern, hash_formats=None):
         if note and "repeat" in note:
             return _result("unsolved", note=note)
         if hash_formats:
-            return _result("unsolved", note=hash_not_found_note(hash_formats), method="Hash")
+            return _hash_unsolved(text, hash_formats, crack, wordlist)
         return _result(
             "unsolved",
             note=note or "Try setting the flag format under Options, or check that the whole challenge was pasted.",

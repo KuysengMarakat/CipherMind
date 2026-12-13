@@ -53,6 +53,10 @@ class SearchNode:
     # True when the data looks like another encoded layer (Base64,
     # hex, ...). Such states are promising, so they are kept first.
     looks_encoded: bool = False
+    # True when that layer also decodes to readable bytes. Many wrong
+    # guesses (for example Affine variants of Base32 text) still look like
+    # Base32, so this tells the real next layer apart from look-alikes.
+    decodes_cleanly: bool = False
 
 
 # ==========================================
@@ -159,15 +163,22 @@ def _label_results(results, original_text):
         )
 
 
-def _looks_encoded(generator, text):
-    """True if text looks like another encoding layer (Base64, hex, ...)."""
+def _encoded_layer(generator, text):
+    """
+    Return (looks_encoded, decodes_cleanly) for text.
+
+    looks_encoded: text looks like another encoding layer (Base64, hex, ...).
+    decodes_cleanly: a cheap decoder for that layer gives readable bytes.
+    """
     if text is None:
-        return False
+        return False, False
     try:
         mode = generator.detect_input_mode(text)
     except (TypeError, ValueError):
-        return False
-    return mode in generator.ENCODED_MODES
+        return False, False
+    if mode not in generator.ENCODED_MODES:
+        return False, False
+    return True, generator.decodes_cleanly(text, mode)
 
 
 def _node_priority(node):
@@ -176,6 +187,7 @@ def _node_priority(node):
 
     If two paths have the same cost, prefer one that looks like
     another encoded layer (proposal Figure 1: "new layer found"),
+    and among those one whose next layer decodes to readable bytes,
     then the candidate with better text quality.
     """
 
@@ -186,6 +198,7 @@ def _node_priority(node):
     return (
         node.path_cost,
         not node.looks_encoded,
+        not node.decodes_cleanly,
         -quality,
         -quadgram,
         -printable,
@@ -466,6 +479,10 @@ def run_search(
 
                 if new_depth < max_depth:
 
+                    looks_encoded, decodes_cleanly = _encoded_layer(
+                        generator, decoded_text
+                    )
+
                     next_node = SearchNode(
                         data=decoded,
                         steps=steps,
@@ -473,9 +490,8 @@ def run_search(
                         path_cost=(
                             node.path_cost + candidate["cost"]
                         ),
-                        looks_encoded=_looks_encoded(
-                            generator, decoded_text
-                        )
+                        looks_encoded=looks_encoded,
+                        decodes_cleanly=decodes_cleanly,
                     )
 
                     frontier.append(next_node)
