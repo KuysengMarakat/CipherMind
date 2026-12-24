@@ -13,6 +13,7 @@ import base64
 import os
 import random
 import sys
+from collections import Counter
 
 # Allow running this file directly from the benchmark/ folder.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -44,127 +45,214 @@ SENTENCES = [
 
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+# The keys the generator picks from at random.
+AFFINE_A_VALUES = [3, 5, 7, 11, 17, 19, 21, 23, 25]
+VIGENERE_KEYS = ["LEMON", "CRYPTO", "SECRET", "CIPHER"]
+XOR_KEYS = [b"key", b"abc", b"pass"]
+
+
+# ---- classical ciphers (text in, text out) ---------------------------------
 
 def caesar_encrypt(text, shift):
-    out = ""
-    for ch in text:
-        if "a" <= ch <= "z":
-            out += chr((ord(ch) - 97 + shift) % 26 + 97)
-        elif "A" <= ch <= "Z":
-            out += chr((ord(ch) - 65 + shift) % 26 + 65)
+    """Move every letter forward by shift places. Other characters stay."""
+    result = ""
+    for char in text:
+        if "a" <= char <= "z":
+            result += chr((ord(char) - ord("a") + shift) % 26 + ord("a"))
+        elif "A" <= char <= "Z":
+            result += chr((ord(char) - ord("A") + shift) % 26 + ord("A"))
         else:
-            out += ch
-    return out
+            result += char
+    return result
 
 
 def atbash_encrypt(text):
-    out = ""
-    for ch in text:
-        if "a" <= ch <= "z":
-            out += chr(122 - (ord(ch) - 97))
-        elif "A" <= ch <= "Z":
-            out += chr(90 - (ord(ch) - 65))
+    """Swap A<->Z, B<->Y, and so on. Other characters stay."""
+    result = ""
+    for char in text:
+        if "a" <= char <= "z":
+            result += chr(ord("z") - (ord(char) - ord("a")))
+        elif "A" <= char <= "Z":
+            result += chr(ord("Z") - (ord(char) - ord("A")))
         else:
-            out += ch
-    return out
+            result += char
+    return result
 
 
 def affine_encrypt(text, a, b):
-    out = ""
-    for ch in text:
-        if "a" <= ch <= "z":
-            out += chr((a * (ord(ch) - 97) + b) % 26 + 97)
-        elif "A" <= ch <= "Z":
-            out += chr((a * (ord(ch) - 65) + b) % 26 + 65)
+    """Replace each letter x (0-25) with (a * x + b) mod 26. Other characters stay."""
+    result = ""
+    for char in text:
+        if "a" <= char <= "z":
+            result += chr((a * (ord(char) - ord("a")) + b) % 26 + ord("a"))
+        elif "A" <= char <= "Z":
+            result += chr((a * (ord(char) - ord("A")) + b) % 26 + ord("A"))
         else:
-            out += ch
-    return out
-
-
-# Encoding functions: text -> encoded string.
-ENCODINGS = {
-    "base64": lambda s: base64.b64encode(s.encode()).decode(),
-    "base32": lambda s: base64.b32encode(s.encode()).decode(),
-    "base85": lambda s: base64.b85encode(s.encode()).decode(),
-    "hex": lambda s: s.encode().hex(),
-    "binary": lambda s: " ".join(f"{b:08b}" for b in s.encode()),
-    "octal": lambda s: " ".join(f"{b:o}" for b in s.encode()),
-    "decimal": lambda s: " ".join(str(b) for b in s.encode()),
-    "url": lambda s: "".join(f"%{b:02X}" for b in s.encode()),
-}
+            result += char
+    return result
 
 
 def random_substitution_key(rng):
+    """Return the alphabet in a random order, used as a substitution key."""
     letters = list(ALPHABET)
     rng.shuffle(letters)
     return "".join(letters)
 
 
-def generate(seed=2026):
-    """Return a list of labelled challenges."""
-    rng = random.Random(seed)
-    challenges = []
-    next_id = [0]
+# ---- encodings (text in, encoded text out) ---------------------------------
 
-    def add(category, cipher, layers, ciphertext, expected):
-        next_id[0] += 1
-        challenges.append({
-            "id": f"G{next_id[0]:02d}",
-            "source": "generated",
-            "category": category,
-            "cipher": cipher,
-            "layers": layers,
-            "ciphertext": ciphertext,
-            "expected": expected,
-        })
+def to_base64(text):
+    """Encode as Base64, for example "Hi" -> "SGk="."""
+    return base64.b64encode(text.encode()).decode()
 
-    # 1. Single encodings (each encoding on several flags).
+
+def to_base32(text):
+    """Encode as Base32, for example "Hi" -> "JBUQ===="."""
+    return base64.b32encode(text.encode()).decode()
+
+
+def to_base85(text):
+    """Encode as Base85."""
+    return base64.b85encode(text.encode()).decode()
+
+
+def to_hex(text):
+    """Encode as hex, for example "Hi" -> "4869"."""
+    return text.encode().hex()
+
+
+def to_binary(text):
+    """Write each byte as 8 bits, for example "Hi" -> "01001000 01101001"."""
+    return " ".join(f"{byte:08b}" for byte in text.encode())
+
+
+def to_octal(text):
+    """Write each byte in octal, for example "Hi" -> "110 151"."""
+    return " ".join(f"{byte:o}" for byte in text.encode())
+
+
+def to_decimal(text):
+    """Write each byte as a number, for example "Hi" -> "72 105"."""
+    return " ".join(str(byte) for byte in text.encode())
+
+
+def to_url(text):
+    """URL-encode every byte, for example "Hi" -> "%48%69"."""
+    return "".join(f"%{byte:02X}" for byte in text.encode())
+
+
+# Single encodings, in the order their challenges are made.
+ENCODINGS = {
+    "base64": to_base64,
+    "base32": to_base32,
+    "base85": to_base85,
+    "hex": to_hex,
+    "binary": to_binary,
+    "octal": to_octal,
+    "decimal": to_decimal,
+    "url": to_url,
+}
+
+# Encodings a multi-layer challenge can stack on top of each other.
+LAYER_OPTIONS = [
+    ("hex", to_hex),
+    ("base64", to_base64),
+    ("base32", to_base32),
+]
+
+
+# ---- challenge sections -----------------------------------------------------
+
+def add_challenge(challenges, category, cipher, layers, ciphertext, expected):
+    """Append one challenge. IDs count up in order: G01, G02, ..."""
+    challenges.append({
+        "id": f"G{len(challenges) + 1:02d}",
+        "source": "generated",
+        "category": category,
+        "cipher": cipher,
+        "layers": layers,
+        "ciphertext": ciphertext,
+        "expected": expected,
+    })
+
+
+def add_encoding_challenges(challenges):
+    """1. Every single encoding on the first four flags."""
     for name, encode in ENCODINGS.items():
         for flag in FLAGS[:4]:
-            add("encoding", name, 1, encode(flag), flag)
+            add_challenge(challenges, "encoding", name, 1, encode(flag), flag)
 
-    # 2. Classical ciphers that work on short flags.
+
+def add_short_cipher_challenges(challenges, rng):
+    """2. Caesar, Atbash and Affine, which work on short flags."""
     for flag in FLAGS[:4]:
         shift = rng.randint(1, 25)
-        add("classical", "caesar", 1, caesar_encrypt(flag, shift), flag)
-        add("classical", "atbash", 1, atbash_encrypt(flag), flag)
-        a = rng.choice([3, 5, 7, 11, 17, 19, 21, 23, 25])
-        b = rng.randint(1, 25)
-        add("classical", "affine", 1, affine_encrypt(flag, a, b), flag)
+        add_challenge(challenges, "classical", "caesar", 1,
+                      caesar_encrypt(flag, shift), flag)
 
-    # 3. Classical ciphers that need long text.
+        add_challenge(challenges, "classical", "atbash", 1,
+                      atbash_encrypt(flag), flag)
+
+        key_a = rng.choice(AFFINE_A_VALUES)
+        key_b = rng.randint(1, 25)
+        add_challenge(challenges, "classical", "affine", 1,
+                      affine_encrypt(flag, key_a, key_b), flag)
+
+
+def add_long_cipher_challenges(challenges, rng):
+    """3. Vigenere, substitution and XOR, which need long English text."""
     for sentence in SENTENCES:
-        key = rng.choice(["LEMON", "CRYPTO", "SECRET", "CIPHER"])
-        add("classical", "vigenere", 1, vigenere_encrypt(sentence, key), sentence)
-        sub_key = random_substitution_key(rng)
-        add("classical", "substitution", 1,
-            substitution_encrypt(sentence, sub_key), sentence)
-        xor_key = rng.choice([b"key", b"abc", b"pass"])
-        add("classical", "xor", 1, xor_encrypt(sentence.encode(), xor_key).hex(),
-            sentence)
+        key = rng.choice(VIGENERE_KEYS)
+        add_challenge(challenges, "classical", "vigenere", 1,
+                      vigenere_encrypt(sentence, key), sentence)
 
-    # 4. Multi-layer: a flag through 2 or 3 encoding/Caesar layers.
-    layer_options = [
-        ("hex", lambda s: s.encode().hex()),
-        ("base64", lambda s: base64.b64encode(s.encode()).decode()),
-        ("base32", lambda s: base64.b32encode(s.encode()).decode()),
-        ("caesar", None),  # handled specially
-    ]
+        sub_key = random_substitution_key(rng)
+        add_challenge(challenges, "classical", "substitution", 1,
+                      substitution_encrypt(sentence, sub_key), sentence)
+
+        xor_key = rng.choice(XOR_KEYS)
+        xor_hex = xor_encrypt(sentence.encode(), xor_key).hex()
+        add_challenge(challenges, "classical", "xor", 1, xor_hex, sentence)
+
+
+def add_multi_layer_challenges(challenges, rng):
+    """4. A flag through 2 or 3 layers: sometimes a Caesar shift, then encodings.
+
+    The cipher name lists the layers in the order they were added.
+    """
     for _ in range(12):
         flag = rng.choice(FLAGS)
         depth = rng.choice([2, 3])
         text = flag
         names = []
-        # Innermost first: optionally a Caesar shift, then encodings.
+
+        # The innermost layer is a Caesar shift half of the time.
         if rng.random() < 0.5:
             shift = rng.randint(1, 25)
             text = caesar_encrypt(text, shift)
             names.append("caesar")
-        for _ in range(depth - len(names)):
-            name, fn = rng.choice(layer_options[:3])
-            text = fn(text)
+
+        # Add random encodings until there are depth layers.
+        while len(names) < depth:
+            name, encode = rng.choice(LAYER_OPTIONS)
+            text = encode(text)
             names.append(name)
-        add("multi_layer", " -> ".join(names), len(names), text, flag)
+
+        add_challenge(challenges, "multi_layer", " -> ".join(names),
+                      len(names), text, flag)
+
+
+def generate(seed=2026):
+    """Return a list of labelled challenges. The same seed gives the same list."""
+    rng = random.Random(seed)
+    challenges = []
+
+    # The order matters: every section takes its random numbers from
+    # the same rng, so changing the order would change the challenges.
+    add_encoding_challenges(challenges)
+    add_short_cipher_challenges(challenges, rng)
+    add_long_cipher_challenges(challenges, rng)
+    add_multi_layer_challenges(challenges, rng)
 
     return challenges
 
@@ -172,6 +260,5 @@ def generate(seed=2026):
 if __name__ == "__main__":
     items = generate()
     print(f"Generated {len(items)} challenges")
-    from collections import Counter
-    for cat, count in Counter(c["category"] for c in items).items():
-        print(f"  {cat}: {count}")
+    for category, count in Counter(item["category"] for item in items).items():
+        print(f"  {category}: {count}")

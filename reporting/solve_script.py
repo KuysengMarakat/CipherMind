@@ -103,32 +103,34 @@ def morse(text):
 }
 
 
+# Steps that need no helper function: one line of Python is enough.
+# Each line turns the variable `text` into the next value of `text`.
+ONE_LINE_STEPS = {
+    "Hexadecimal": 'bytes.fromhex("".join(text.split())).decode("utf-8")',
+    "Base64": 'base64.b64decode("".join(text.split()) + "=" * (-len("".join(text.split())) % 4)).decode("utf-8")',
+    "Base32": 'base64.b32decode("".join(text.split()).upper() + "=" * (-len("".join(text.split())) % 8)).decode("utf-8")',
+    "Base85": 'base64.b85decode("".join(text.split())).decode("utf-8")',
+    "Binary": 'bytes(int("".join(text.split())[i:i + 8], 2) for i in range(0, len("".join(text.split())), 8)).decode("utf-8")',
+    "Octal": 'bytes(int(x, 8) for x in text.replace(",", " ").split()).decode("utf-8")',
+    "Decimal": 'bytes(int(x) for x in text.replace(",", " ").split()).decode("utf-8")',
+    "URL encoding": 'urllib.parse.unquote(text.replace("+", " "))',
+    "HTML entities": "html.unescape(text)",
+    "Reverse": "text[::-1]",
+    "Base64 + decompress": 'zlib.decompress(base64.b64decode("".join(text.split()) + "=" * (-len("".join(text.split())) % 4)), 47).decode("utf-8")',
+    "Hex + decompress": 'zlib.decompress(bytes.fromhex("".join(text.split())), 47).decode("utf-8")',
+}
+
+
 def step_code(step):
     """
     Return (line of Python, helper name or None) for one step.
-
     The line turns the variable `text` into the next value of `text`.
     """
     name = step.plugin
-    p = step.params
+    params = step.params
 
-    simple = {
-        "Hexadecimal": 'bytes.fromhex("".join(text.split())).decode("utf-8")',
-        "Base64": 'base64.b64decode("".join(text.split()) + "=" * (-len("".join(text.split())) % 4)).decode("utf-8")',
-        "Base32": 'base64.b32decode("".join(text.split()).upper() + "=" * (-len("".join(text.split())) % 8)).decode("utf-8")',
-        "Base85": 'base64.b85decode("".join(text.split())).decode("utf-8")',
-        "Binary": 'bytes(int("".join(text.split())[i:i + 8], 2) for i in range(0, len("".join(text.split())), 8)).decode("utf-8")',
-        "Octal": 'bytes(int(x, 8) for x in text.replace(",", " ").split()).decode("utf-8")',
-        "Decimal": 'bytes(int(x) for x in text.replace(",", " ").split()).decode("utf-8")',
-        "URL encoding": 'urllib.parse.unquote(text.replace("+", " "))',
-        "HTML entities": "html.unescape(text)",
-        "Reverse": "text[::-1]",
-        "Base64 + decompress": 'zlib.decompress(base64.b64decode("".join(text.split()) + "=" * (-len("".join(text.split())) % 4)), 47).decode("utf-8")',
-        "Hex + decompress": 'zlib.decompress(bytes.fromhex("".join(text.split())), 47).decode("utf-8")',
-    }
-
-    if name in simple:
-        return simple[name], None
+    if name in ONE_LINE_STEPS:
+        return ONE_LINE_STEPS[name], None
     if name == "Base58":
         return "base58(text)", "base58"
     if name == "Morse code":
@@ -136,15 +138,15 @@ def step_code(step):
     if name == "Atbash":
         return "atbash(text)", "atbash"
     if name.startswith("Caesar"):
-        return f"caesar(text, {p['shift']})", "caesar"
+        return f"caesar(text, {params['shift']})", "caesar"
     if name.startswith("Affine"):
-        return f"affine(text, {p['a']}, {p['b']})", "affine"
+        return f"affine(text, {params['a']}, {params['b']})", "affine"
     if name.startswith("Vigenere"):
-        return f"vigenere(text, {p['key']!r})", "vigenere"
+        return f"vigenere(text, {params['key']!r})", "vigenere"
     if "XOR" in name:
-        return f"xor_hex(text, {p['key_hex']!r})", "xor"
+        return f"xor_hex(text, {params['key_hex']!r})", "xor"
     if "Substitution" in name:
-        return f"substitution(text, {p['key']!r})", "substitution"
+        return f"substitution(text, {params['key']!r})", "substitution"
 
     raise ValueError(f"No solve-script template for step: {name}")
 
@@ -152,6 +154,7 @@ def step_code(step):
 def build_solve_script(original_text, steps):
     """Return the source code of a standalone solve script."""
     lines = []
+    # Each helper function is copied into the script only once.
     helpers = []
 
     for number, step in enumerate(steps, start=1):

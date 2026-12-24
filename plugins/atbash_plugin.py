@@ -1,10 +1,12 @@
+"""Atbash plugin: swap A<->Z, B<->Y, and so on."""
 
-from plugins.base import Plugin
+from plugins.base import Plugin, has_english_letter
 
 from classical.atbash import atbash_transform
 
 
 class AtbashPlugin(Plugin):
+    """Apply the Atbash cipher. It has no key, so one plugin is enough."""
 
     name = "Atbash"
 
@@ -12,44 +14,28 @@ class AtbashPlugin(Plugin):
 
     keeps_encoding_alphabet = True
 
-    # Check whether input is suitable for Atbash
     def detect(self, state):
+        """Any English letter makes the input worth a try.
 
-        if not isinstance(state, str):
+        0.5 means "worth testing", not "this is Atbash".
+        """
 
-            return 0.0
+        if isinstance(state, str) and has_english_letter(state):
+            return 0.5
 
-        if not state.strip():
+        return 0.0
 
-            return 0.0
-
-        # Check for English alphabet characters
-        letters = [
-            char for char in state
-            if char.isascii() and char.isalpha()
-        ]
-
-        if not letters:
-
-            return 0.0
-
-        # Suitable for testing, not confirmed Atbash
-        return 0.5
-
-
-    # Perform Atbash transformation
     def apply(self, state):
+        """Apply Atbash. It is its own inverse, so this also decrypts."""
 
         if not isinstance(state, str):
-
             raise TypeError("Input must be text")
 
         result = atbash_transform(state)
 
         return result.encode("utf-8")
 
-
-    # Explain the operation
     def explain(self, params=None):
+        """Describe the step."""
 
         return "Transformed input using Atbash Cipher."

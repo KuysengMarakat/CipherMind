@@ -1,34 +1,28 @@
-# Import the base plugin
+"""Automatic attack on the Vigenere cipher."""
 
 from plugins.base import Plugin
 
-# Import Vigenere analysis engine
-
 from classical.vigenere_attack import analyze_vigenere
-
-# Import text cleaning function
 
 from classical.vigenere_analysis import get_letters
 
 
 class VigenereAttackPlugin(Plugin):
+    """Guess the key length, then the key, and keep the best plaintext."""
 
     name = "Vigenere Automatic Analysis"
 
-    # Computational cost
-
+    # A slow attack, so the search tries it after the cheap steps.
     cost = 10
 
-    # Minimum alphabetic characters
-
+    # Fewer letters than this give too little statistics to work with.
     MIN_LETTERS = 12
 
     def __init__(self, max_key_length=12):
 
         self.max_key_length = max_key_length
 
-        self.analysis = None
-
+        # The result of the last apply(), used by explain()
         self.best_candidate = None
 
     # ======================================
@@ -36,6 +30,7 @@ class VigenereAttackPlugin(Plugin):
     # ======================================
 
     def detect(self, state):
+        """Return 0.5 for text with enough letters, else 0.0."""
 
         if not isinstance(state, str):
             return 0.0
@@ -43,16 +38,10 @@ class VigenereAttackPlugin(Plugin):
         if not state.strip():
             return 0.0
 
-        # Extract English letters
-
         letters = get_letters(state)
-
-        # Reject insufficient ciphertext
 
         if len(letters) < self.MIN_LETTERS:
             return 0.0
-
-        # Suitable for automatic analysis
 
         return 0.5
 
@@ -61,39 +50,29 @@ class VigenereAttackPlugin(Plugin):
     # ======================================
 
     def apply(self, state):
+        """Run the attack and return the best plaintext as bytes."""
 
-        self.analysis = analyze_vigenere(
-            state,
-            self.max_key_length
-        )
+        analysis = analyze_vigenere(state, self.max_key_length)
 
-        candidates = self.analysis["candidates"]
+        candidates = analysis["candidates"]
 
         if not candidates:
+            raise ValueError("No Vigenere candidates found")
 
-            raise ValueError(
-                "No Vigenere candidates found"
-            )
-
-        # Select the highest-ranked candidate
-
+        # The candidates are sorted, best first.
         self.best_candidate = candidates[0]
 
-        return self.best_candidate["plaintext"].encode(
-            "utf-8"
-        )
+        return self.best_candidate["plaintext"].encode("utf-8")
 
     # ======================================
     # 3. EXPLAIN RESULT
     # ======================================
 
     def explain(self, params=None):
+        """Describe the key that was found."""
 
         if self.best_candidate is None:
-
-            return (
-                "Vigenere analysis has not been performed."
-            )
+            return "Vigenere analysis has not been performed."
 
         key = self.best_candidate["key"]
 

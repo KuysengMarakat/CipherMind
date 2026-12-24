@@ -6,6 +6,14 @@ from main import main
 
 
 class ModernCliTests(unittest.TestCase):
+    def test_main_help_lists_only_the_remaining_command_group(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as exit_info:
+            main(["--help"])
+        self.assertEqual(exit_info.exception.code, 0)
+        self.assertIn("main.py hash --help", output.getvalue())
+        self.assertNotIn("main.py crypto", output.getvalue())
+
     def test_hash_digest_command_is_routed_from_main(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):

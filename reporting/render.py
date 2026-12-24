@@ -2,14 +2,14 @@
 
 import json
 
-from core.models import AnalysisResult
 
-
-def render_json(result: AnalysisResult) -> str:
+def render_json(result):
+    """Return an AnalysisResult as pretty-printed JSON text."""
     return json.dumps(result.to_dict(), indent=2, ensure_ascii=False)
 
 
-def render_markdown(result: AnalysisResult) -> str:
+def render_markdown(result):
+    """Return an AnalysisResult as a short plain-text report."""
     lines = [
         "CipherMind — Classical Cipher Analysis",
         "=" * 40,
@@ -19,11 +19,15 @@ def render_markdown(result: AnalysisResult) -> str:
         "",
         "Most frequent letters:",
     ]
-    lines.extend(f"  {letter}: {count}" for letter, count in result.top_letters)
-    lines.extend(("", "Top Caesar-shift candidates:"))
-    lines.extend(
-        f"  shift {item.shift:2d} (score {item.score:.2f}): {item.plaintext}"
-        for item in result.candidates
-    )
-    lines.extend(("", "Educational note: Caesar analysis applies only to this classical toy cipher."))
+
+    for letter, count in result.top_letters:
+        lines.append(f"  {letter}: {count}")
+
+    lines.append("")
+    lines.append("Top Caesar-shift candidates:")
+    for item in result.candidates:
+        lines.append(f"  shift {item.shift:2d} (score {item.score:.2f}): {item.plaintext}")
+
+    lines.append("")
+    lines.append("Educational note: Caesar analysis applies only to this classical toy cipher.")
     return "\n".join(lines)

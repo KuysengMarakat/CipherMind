@@ -18,51 +18,21 @@ MIN_LETTER_SPACE_RATIO = 0.75
 
 
 # ==========================================
-# DETECT ORIGINAL ENGLISH PLAINTEXT
+# 1. QUICK CHECKS ON THE TEXT
 # ==========================================
 
-def is_likely_english_plaintext(data, scores=None):
-    """
-    Determine whether input is likely readable
-    English plaintext.
-
-    This is a heuristic classification system,
-    not cryptographic proof.
-    """
-
-    # STEP 1: Validate input type.
-
-    if not isinstance(data, bytes):
-        raise TypeError("Input must be bytes")
-
-    # STEP 2: Validate UTF-8.
-
-    try:
-        text = data.decode("utf-8")
-
-    except UnicodeDecodeError:
-        return False
-
-    # STEP 3: Reject empty input.
-
-    if not text.strip():
-        return False
-
-    # STEP 4: Extract English words.
+def _has_english_shape(text):
+    """Cheap checks done before the slower scoring: enough letters,
+    enough words, and mostly letters and spaces."""
 
     words = re.findall(r"[A-Za-z]+", text)
 
-    if not words:
-        return False
+    letter_count = 0
 
-    # STEP 5: Count English letters.
+    for word in words:
+        letter_count += len(word)
 
-    letter_count = sum(
-        len(word) for word in words
-    )
-
-    # Reject ambiguous short input.
-
+    # Very short input is too ambiguous to call English.
     if letter_count < MIN_ENGLISH_LETTERS:
         return False
 
@@ -71,43 +41,30 @@ def is_likely_english_plaintext(data, scores=None):
 
     # Real English is mostly letters and spaces. Junk that happens to
     # contain English-looking letter fragments is mostly symbols.
-    letters_and_spaces = sum(ch.isalpha() or ch == " " for ch in text)
-    if letters_and_spaces / len(text) < MIN_LETTER_SPACE_RATIO:
-        return False
+    letters_and_spaces = 0
 
-    # STEP 6: Calculate scoring measurements.
+    for char in text:
+        if char.isalpha() or char == " ":
+            letters_and_spaces += 1
 
-    if scores is None:
+    return letters_and_spaces / len(text) >= MIN_LETTER_SPACE_RATIO
 
-        scores = analyze_candidate(
-            data,
-            data
-        )
 
-    # STEP 7: Extract measurements.
+# ==========================================
+# 2. CHECKS ON THE SCORES
+# ==========================================
 
-    printable = scores.get(
-        "printable_ratio", 0.0
-    )
+def _scores_look_english(scores):
+    """Return True if every score passes its English threshold."""
 
-    word = scores.get(
-        "word_score", 0.0
-    )
+    printable = scores.get("printable_ratio", 0.0)
+    word = scores.get("word_score", 0.0)
+    quality = scores.get("quality_score", 0.0)
+    quadgram = scores.get("quadgram_score")
 
-    quality = scores.get(
-        "quality_score", 0.0
-    )
-
-    quadgram = scores.get(
-        "quadgram_score"
-    )
-
-    # STEP 8: Reject unavailable quadgram analysis.
-
+    # No quadgram score means there were fewer than 4 letters.
     if quadgram is None:
         return False
-
-    # STEP 9: Evaluate English characteristics.
 
     return (
         printable >= MIN_PRINTABLE_RATIO
@@ -115,3 +72,29 @@ def is_likely_english_plaintext(data, scores=None):
         and quality >= MIN_QUALITY_SCORE
         and quadgram >= MIN_QUADGRAM_SCORE
     )
+
+
+# ==========================================
+# 3. DETECT ORIGINAL ENGLISH PLAINTEXT
+# ==========================================
+
+def is_likely_english_plaintext(data, scores=None):
+    """Return True if the bytes are likely readable English plaintext.
+    This is a heuristic guess, not cryptographic proof."""
+
+    if not isinstance(data, bytes):
+        raise TypeError("Input must be bytes")
+
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+
+    if not _has_english_shape(text):
+        return False
+
+    # The caller may pass scores it already has, to save time.
+    if scores is None:
+        scores = analyze_candidate(data, data)
+
+    return _scores_look_english(scores)

@@ -1,3 +1,5 @@
+"""Base32 decoding plugin."""
+
 from plugins.base import Plugin
 
 from decoders.base32_decoder import decode_base32
@@ -8,6 +10,7 @@ from input_intelligence.format_detector import (
 
 
 class Base32Plugin(Plugin):
+    """Decode Base32 text into bytes."""
 
     name = "Base32"
 
@@ -20,6 +23,7 @@ class Base32Plugin(Plugin):
     # ======================================
 
     def detect(self, state):
+        """Return 0.95 if the format detector accepts the text as Base32."""
 
         if not isinstance(state, str):
             return 0.0
@@ -27,9 +31,7 @@ class Base32Plugin(Plugin):
         if not state.strip():
             return 0.0
 
-        # Internal whitespace makes automatic
-        # Base32 classification ambiguous.
-
+        # Spaces inside the text make the guess unsafe, so say no.
         if any(char.isspace() for char in state.strip()):
             return 0.0
 
@@ -45,6 +47,7 @@ class Base32Plugin(Plugin):
     # ======================================
 
     def apply(self, state):
+        """Decode the text."""
 
         return decode_base32(state)
 
@@ -53,5 +56,6 @@ class Base32Plugin(Plugin):
     # ======================================
 
     def explain(self, params=None):
+        """Describe the step."""
 
         return "Decoded input using Base32."

@@ -2,21 +2,24 @@
 // the answer, the status in plain words, and each method used, in order.
 // All engine output is inserted with textContent, never as HTML.
 
-(() => {
+// The whole script runs inside one function so its names stay private.
+(function () {
   'use strict';
 
-  const $ = (id) => document.getElementById(id);
+  function byId(id) {
+    return document.getElementById(id);
+  }
 
-  const form = $('ask');
-  const input = $('input');
-  const flag = $('flag');
-  const wordlist = $('wordlist');
-  const solveBtn = $('solve');
+  const form = byId('ask');
+  const input = byId('input');
+  const flag = byId('flag');
+  const wordlist = byId('wordlist');
+  const solveBtn = byId('solve');
   const solveLabel = solveBtn.querySelector('.btn-label');
-  const inputError = $('input-error');
-  const working = $('working');
-  const requestError = $('request-error');
-  const result = $('result');
+  const inputError = byId('input-error');
+  const working = byId('working');
+  const requestError = byId('request-error');
+  const result = byId('result');
 
   const PREVIEW_CHARS = 240;
 
@@ -38,10 +41,16 @@
     unsolved: `${CIRCLE} M7.75 7.75l6.5 6.5 M14.25 7.75l-6.5 6.5`,
   };
 
+  // True while a request is running, so a second click does nothing.
   let busy = false;
 
+  // ---- small helpers ----------------------------------------------
+
   function shorten(text) {
-    return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS)} …` : text;
+    if (text.length > PREVIEW_CHARS) {
+      return `${text.slice(0, PREVIEW_CHARS)} …`;
+    }
+    return text;
   }
 
   function setBusy(state) {
@@ -56,8 +65,11 @@
     inputError.textContent = message;
     inputError.hidden = !message;
     input.setAttribute('aria-invalid', message ? 'true' : 'false');
-    if (message) input.setAttribute('aria-describedby', 'input-error');
-    else input.removeAttribute('aria-describedby');
+    if (message) {
+      input.setAttribute('aria-describedby', 'input-error');
+    } else {
+      input.removeAttribute('aria-describedby');
+    }
   }
 
   function showRequestError(message) {
@@ -65,85 +77,154 @@
     requestError.hidden = !message;
   }
 
-  function el(tag, className, text) {
+  // Create an element with an optional class and text.
+  function makeElement(tag, className, text) {
     const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined) {
+      node.textContent = text;
+    }
     return node;
   }
 
-  function step({ index, number, title, how, output, kind }) {
-    const li = el('li', `step${kind ? ` step-${kind}` : ''}`);
-    li.style.setProperty('--i', index);
+  // ---- showing the result -----------------------------------------
 
-    const node = el('span', 'node');
+  // One item of the trail. step.number is null for the "Your input" item.
+  function makeStep(step) {
+    let className = 'step';
+    if (step.kind) {
+      className += ` step-${step.kind}`;
+    }
+    const item = makeElement('li', className);
+    item.style.setProperty('--i', step.index);
+
+    const node = makeElement('span', 'node');
     node.setAttribute('aria-hidden', 'true');
-    if (number !== null) node.textContent = String(number);
-    li.append(node);
+    if (step.number !== null) {
+      node.textContent = String(step.number);
+    }
+    item.append(node);
 
-    const body = el('div', 'step-body');
-    const heading = el('p', 'step-title', title);
-    if (number !== null) {
-      const sr = el('span', 'visually-hidden', `Step ${number}: `);
-      heading.prepend(sr);
+    const body = makeElement('div', 'step-body');
+    const heading = makeElement('p', 'step-title', step.title);
+    if (step.number !== null) {
+      // Screen readers hear "Step 1: ..." because the number circle is hidden from them.
+      heading.prepend(makeElement('span', 'visually-hidden', `Step ${step.number}: `));
     }
     body.append(heading);
-    if (how) body.append(el('p', 'step-how', how));
-    if (output) body.append(el('pre', 'step-output', output));
-    li.append(body);
-    return li;
+    if (step.how) {
+      body.append(makeElement('p', 'step-how', step.how));
+    }
+    if (step.output) {
+      body.append(makeElement('pre', 'step-output', step.output));
+    }
+    item.append(body);
+    return item;
   }
 
-  function render(data, original) {
+  function showStatus(data) {
     const status = data.status || 'unsolved';
+    byId('status').dataset.status = status;
+    byId('status-icon-path').setAttribute('d', ICONS[status] || ICONS.unsolved);
+    byId('status-title').textContent = data.status_title || 'Not solved';
+    byId('status-text').textContent = data.status_text || '';
+  }
 
-    $('status').dataset.status = status;
-    $('status-icon-path').setAttribute('d', ICONS[status] || ICONS.unsolved);
-    $('status-title').textContent = data.status_title || 'Not solved';
-    $('status-text').textContent = data.status_text || '';
-
+  function showAnswer(data) {
     const hasAnswer = Boolean(data.answer);
-    $('answer-block').hidden = !hasAnswer;
-    $('answer').textContent = hasAnswer ? data.answer : '';
-    $('copy-label').textContent = 'Copy';
+    byId('answer-block').hidden = !hasAnswer;
+    byId('answer').textContent = hasAnswer ? data.answer : '';
+    byId('copy-label').textContent = 'Copy';
+  }
 
+  // The trail starts with the user's input, then one item per step.
+  function showSteps(data, original) {
     const steps = Array.isArray(data.steps) ? data.steps : [];
-    const trail = $('trail');
+    const trail = byId('trail');
     trail.replaceChildren();
     if (steps.length) {
-      trail.append(step({ index: 0, number: null, title: 'Your input', output: shorten(original), kind: 'input' }));
-      steps.forEach((s, i) => {
+      trail.append(makeStep({ index: 0, number: null, title: 'Your input', output: shorten(original), kind: 'input' }));
+      for (let i = 0; i < steps.length; i += 1) {
         trail.append(
-          step({
+          makeStep({
             index: i + 1,
             number: i + 1,
-            title: s.title,
-            how: s.how,
-            output: s.output,
+            title: steps[i].title,
+            how: steps[i].how,
+            output: steps[i].output,
             kind: i === steps.length - 1 ? 'last' : '',
           }),
         );
-      });
+      }
     }
-    $('how-block').hidden = steps.length === 0;
+    byId('how-block').hidden = steps.length === 0;
+  }
 
-    $('note').textContent = data.note || '';
-    $('note').hidden = !data.note;
+  function showNote(data) {
+    byId('note').textContent = data.note || '';
+    byId('note').hidden = !data.note;
+  }
 
+  // Show the result box, replay its animation, and move focus to it.
+  function revealResult() {
     result.hidden = false;
     result.classList.remove('is-new');
-    void result.offsetWidth; // restart the trail animation
+    void result.offsetWidth; // reading the size makes the browser restart the animation
     result.classList.add('is-new');
 
-    const title = $('status-title');
+    const title = byId('status-title');
     title.setAttribute('tabindex', '-1');
     title.focus({ preventScroll: true });
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     result.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   }
 
+  function render(data, original) {
+    showStatus(data);
+    showAnswer(data);
+    showSteps(data, original);
+    showNote(data);
+    revealResult();
+  }
+
+  // ---- talking to the server --------------------------------------
+
+  // The parsed JSON body, or null if the body is not JSON.
+  async function readJson(response) {
+    try {
+      return await response.json();
+    } catch {
+      return null;
+    }
+  }
+
+  // Send the challenge and return the result. Throws an Error on failure.
+  async function requestSolve(text) {
+    const response = await fetch('/api/solve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: text,
+        flag_prefix: flag.value.trim() || null,
+        wordlist: wordlist.value.trim() || null,
+      }),
+    });
+    const data = await readJson(response);
+    if (!response.ok || !data || data.error) {
+      if (data && data.error) {
+        throw new Error(data.error);
+      }
+      throw new Error(`The server answered with error ${response.status}.`);
+    }
+    return data;
+  }
+
   async function solve() {
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     const text = input.value.trim();
     showRequestError('');
     if (!text) {
@@ -156,73 +237,70 @@
     setBusy(true);
 
     try {
-      const response = await fetch('/api/solve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          input: text,
-          flag_prefix: flag.value.trim() || null,
-          wordlist: wordlist.value.trim() || null,
-        }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data || data.error) {
-        throw new Error((data && data.error) || `The server answered with error ${response.status}.`);
-      }
+      const data = await requestSolve(text);
       render(data, text);
     } catch (error) {
-      const offline = error instanceof TypeError;
-      showRequestError(
-        offline
-          ? 'Could not reach CipherMind. Check that it is still running, then try again.'
-          : error.message,
-      );
+      // fetch throws a TypeError when the server cannot be reached.
+      if (error instanceof TypeError) {
+        showRequestError('Could not reach CipherMind. Check that it is still running, then try again.');
+      } else {
+        showRequestError(error.message);
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    solve();
-  });
+  // ---- buttons and keys -------------------------------------------
 
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      solve();
-    }
-  });
-
-  input.addEventListener('input', () => {
-    if (!inputError.hidden && input.value.trim()) showInputError('');
-  });
-
-  $('example').addEventListener('click', () => {
+  function tryNextExample() {
     const example = EXAMPLES[exampleIndex % EXAMPLES.length];
     exampleIndex += 1;
     input.value = example.input;
     flag.value = example.flag;
     showInputError('');
     solve();
-  });
+  }
 
-  $('copy').addEventListener('click', async () => {
-    const text = $('answer').textContent;
+  async function copyAnswer() {
+    const text = byId('answer').textContent;
     try {
       await navigator.clipboard.writeText(text);
-      $('copy-label').textContent = 'Copied';
+      byId('copy-label').textContent = 'Copied';
     } catch {
+      // Without clipboard access, select the answer so the user can copy it.
       const range = document.createRange();
-      range.selectNodeContents($('answer'));
+      range.selectNodeContents(byId('answer'));
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      $('copy-label').textContent = 'Selected, press Ctrl+C';
+      byId('copy-label').textContent = 'Selected, press Ctrl+C';
     }
-    setTimeout(() => {
-      $('copy-label').textContent = 'Copy';
+    setTimeout(function () {
+      byId('copy-label').textContent = 'Copy';
     }, 2000);
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    solve();
   });
 
+  // Ctrl+Enter (or Cmd+Enter on a Mac) also solves.
+  input.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      solve();
+    }
+  });
+
+  // Hide the "paste a challenge" error as soon as the user types something.
+  input.addEventListener('input', function () {
+    if (!inputError.hidden && input.value.trim()) {
+      showInputError('');
+    }
+  });
+
+  byId('example').addEventListener('click', tryNextExample);
+  byId('copy').addEventListener('click', copyAnswer);
 })();

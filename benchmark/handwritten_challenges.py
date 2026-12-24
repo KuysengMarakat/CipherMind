@@ -21,11 +21,13 @@ import gzip
 import os
 import sys
 import zlib
+from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from benchmark.generate_challenges import (
     affine_encrypt, atbash_encrypt, caesar_encrypt,
+    to_base32, to_base64, to_base85, to_binary, to_decimal, to_hex, to_url,
 )
 from classical.substitution import substitution_encrypt
 from classical.vigenere import vigenere_encrypt
@@ -48,161 +50,188 @@ SENTENCES = [
 ]
 
 BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+# The decoder's table turned around: letter -> Morse code.
 TEXT_TO_MORSE = {letter: code for code, letter in MORSE_TO_TEXT.items()}
 
 
 # ---- small encoders (text in, text out) ----------------------------------
 
-def b64(text):
-    return base64.b64encode(text.encode()).decode()
-
-
-def b32(text):
-    return base64.b32encode(text.encode()).decode()
-
-
-def b85(text):
-    return base64.b85encode(text.encode()).decode()
-
-
-def to_hex(text):
-    return text.encode().hex()
-
-
-def to_binary(text):
-    return " ".join(f"{byte:08b}" for byte in text.encode())
-
-
-def to_decimal(text):
-    return " ".join(str(byte) for byte in text.encode())
-
-
-def to_url(text):
-    return "".join(f"%{byte:02X}" for byte in text.encode())
-
-
 def base58(text):
+    """Encode as Base58: the bytes are one big number written in base 58."""
     data = text.encode()
     number = int.from_bytes(data, "big")
-    out = ""
+    result = ""
     while number > 0:
         number, remainder = divmod(number, 58)
-        out = BASE58_ALPHABET[remainder] + out
+        result = BASE58_ALPHABET[remainder] + result
     # Each leading zero byte is written as the first alphabet character.
     zeros = len(data) - len(data.lstrip(b"\x00"))
-    return BASE58_ALPHABET[0] * zeros + out
+    return BASE58_ALPHABET[0] * zeros + result
 
 
 def morse(text):
-    words = text.upper().split()
-    return " / ".join(" ".join(TEXT_TO_MORSE[ch] for ch in word) for word in words)
+    """Write text in Morse code: spaces between letters, " / " between words."""
+    morse_words = []
+    for word in text.upper().split():
+        codes = [TEXT_TO_MORSE[char] for char in word]
+        morse_words.append(" ".join(codes))
+    return " / ".join(morse_words)
 
 
 def html_decimal(text):
-    return "".join(f"&#{ord(ch)};" for ch in text)
+    """Write every character as a decimal HTML entity, for example "&#65;"."""
+    return "".join(f"&#{ord(char)};" for char in text)
 
 
 def html_hex(text):
-    return "".join(f"&#x{ord(ch):x};" for ch in text)
+    """Write every character as a hex HTML entity, for example "&#x41;"."""
+    return "".join(f"&#x{ord(char):x};" for char in text)
 
 
 def reverse(text):
+    """Return the text backwards."""
     return text[::-1]
 
 
 def rot13(text):
+    """ROT13 is Caesar with shift 13."""
     return caesar_encrypt(text, 13)
 
 
 def aes_ecb_hex(text):
     """Real AES-128 output. The key is not given, so this must stay unsolved."""
+    # Imported here because only this function needs the cryptography package.
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
     data = text.encode()
+    # AES works on 16-byte blocks, so pad with spaces to a full block.
     data += b" " * (-len(data) % 16)
     encryptor = Cipher(algorithms.AES(b"benchmark key 16"), modes.ECB()).encryptor()
     return (encryptor.update(data) + encryptor.finalize()).hex()
 
 
+# ---- challenge sections ---------------------------------------------------
+
+def add_challenge(challenges, category, cipher, layers, ciphertext, expected):
+    """Append one challenge. IDs count up in order: H01, H02, ..."""
+    challenges.append({
+        "id": f"H{len(challenges) + 1:02d}",
+        "source": "handwritten",
+        "category": category,
+        "cipher": cipher,
+        "layers": layers,
+        "ciphertext": ciphertext,
+        "expected": expected,
+    })
+
+
+def add_new_encodings(challenges):
+    """1. Encodings the generator does not use."""
+    flag1, flag2, flag3 = FLAGS
+    text1, text2, text3 = SENTENCES
+
+    for flag in FLAGS:
+        add_challenge(challenges, "encoding", "base58", 1, base58(flag), flag)
+    for message in ("MEET AT DAWN", "SEND HELP NOW", "THE KEY IS UNDER THE MAT"):
+        add_challenge(challenges, "encoding", "morse", 1, morse(message), message)
+
+    add_challenge(challenges, "encoding", "html_entities", 1, html_decimal(flag1), flag1)
+    add_challenge(challenges, "encoding", "html_entities", 1, html_hex(flag2), flag2)
+    add_challenge(challenges, "encoding", "reverse", 1, reverse(flag3), flag3)
+    add_challenge(challenges, "encoding", "reverse", 1, reverse(text1), text1)
+
+    zlib_base64 = base64.b64encode(zlib.compress(text2.encode())).decode()
+    add_challenge(challenges, "encoding", "zlib + base64", 1, zlib_base64, text2)
+
+    # mtime=0 keeps the gzip header the same on every run.
+    gzip_hex = gzip.compress(text3.encode(), mtime=0).hex()
+    add_challenge(challenges, "encoding", "gzip + hex", 1, gzip_hex, text3)
+
+
+def add_classical_ciphers(challenges):
+    """2. Classical ciphers with new messages and keys."""
+    flag1 = FLAGS[0]
+    text1, text2, text3 = SENTENCES
+
+    add_challenge(challenges, "classical", "rot13", 1, rot13(text1), text1)
+    add_challenge(challenges, "classical", "caesar", 1, caesar_encrypt(text2, 7), text2)
+    add_challenge(challenges, "classical", "atbash", 1, atbash_encrypt(text3), text3)
+    add_challenge(challenges, "classical", "affine", 1, affine_encrypt(text1, 5, 8), text1)
+    add_challenge(challenges, "classical", "vigenere", 1,
+                  vigenere_encrypt(text2, "ORANGE"), text2)
+    add_challenge(challenges, "classical", "vigenere", 1,
+                  vigenere_encrypt(text3, "KEYBOARD"), text3)
+    add_challenge(challenges, "classical", "substitution", 1,
+                  substitution_encrypt(text1, "QWERTYUIOPASDFGHJKLZXCVBNM"), text1)
+    add_challenge(challenges, "classical", "xor (1-byte key)", 1,
+                  xor_encrypt(text2.encode(), b"\x5a").hex(), text2)
+    add_challenge(challenges, "classical", "xor (repeating key)", 1,
+                  xor_encrypt(text3.encode(), b"secret").hex(), text3)
+    add_challenge(challenges, "classical", "xor (flag, short key)", 1,
+                  xor_encrypt(flag1.encode(), b"k3y").hex(), flag1)
+
+
+def add_multi_layer_chains(challenges):
+    """3. Fixed multi-layer chains.
+
+    The name lists the layers in the order the solver has to remove them.
+    """
+    flag1, flag2, flag3 = FLAGS
+
+    add_challenge(challenges, "multi_layer", "base64 -> base64 -> base64", 3,
+                  to_base64(to_base64(to_base64(flag1))), flag1)
+    add_challenge(challenges, "multi_layer", "hex -> base32 -> rot13", 3,
+                  to_hex(to_base32(rot13(flag2))), flag2)
+    add_challenge(challenges, "multi_layer", "binary -> base64", 2,
+                  to_binary(to_base64(flag3)), flag3)
+    add_challenge(challenges, "multi_layer", "url -> hex", 2,
+                  to_url(to_hex(flag1)), flag1)
+    add_challenge(challenges, "multi_layer", "reverse -> base64", 2,
+                  reverse(to_base64(flag2)), flag2)
+    add_challenge(challenges, "multi_layer", "base85 -> hex", 2,
+                  to_base85(to_hex(flag3)), flag3)
+    add_challenge(challenges, "multi_layer", "hex -> base64 -> atbash", 3,
+                  to_hex(to_base64(atbash_encrypt(flag1))), flag1)
+    add_challenge(challenges, "multi_layer", "base58 -> base64", 2,
+                  base58(to_base64(flag2)), flag2)
+    add_challenge(challenges, "multi_layer", "decimal -> base64", 2,
+                  to_decimal(to_base64(flag3)), flag3)
+    add_challenge(challenges, "multi_layer", "hex -> base32 -> base64 -> caesar", 4,
+                  to_hex(to_base32(to_base64(caesar_encrypt(flag1, 9)))), flag1)
+
+    # A cipher between two encodings. The middle text looks like an
+    # encoding, so the search must also try Caesar, Atbash, Affine and
+    # reversal there
+    # (see CandidateGenerator.hidden_layer_candidates).
+    add_challenge(challenges, "multi_layer", "base64 -> caesar -> base64", 3,
+                  to_base64(caesar_encrypt(to_base64(flag2), 5)), flag2)
+    add_challenge(challenges, "multi_layer", "hex -> atbash -> base32", 3,
+                  to_hex(atbash_encrypt(to_base32(flag3))), flag3)
+
+
+def add_unbreakable(challenges):
+    """4. Inputs that must NOT be solved: there is no weakness to find."""
+    # Bytes that look random but follow a fixed rule, so they never change.
+    random_bytes = bytes((index * 197 + 89) % 256 for index in range(48))
+
+    add_challenge(challenges, "not_breakable", "aes-128 (key not given)", 1,
+                  aes_ecb_hex(SENTENCES[0]), None)
+    add_challenge(challenges, "not_breakable", "random bytes", 1,
+                  random_bytes.hex(), None)
+
+
 def handwritten():
     """Return the hand-written challenges (same shape as generate())."""
     challenges = []
-
-    def add(category, cipher, layers, ciphertext, expected):
-        challenges.append({
-            "id": f"H{len(challenges) + 1:02d}",
-            "source": "handwritten",
-            "category": category,
-            "cipher": cipher,
-            "layers": layers,
-            "ciphertext": ciphertext,
-            "expected": expected,
-        })
-
-    f1, f2, f3 = FLAGS
-    s1, s2, s3 = SENTENCES
-
-    # 1. Encodings the generator does not use.
-    for flag in FLAGS:
-        add("encoding", "base58", 1, base58(flag), flag)
-    for message in ("MEET AT DAWN", "SEND HELP NOW", "THE KEY IS UNDER THE MAT"):
-        add("encoding", "morse", 1, morse(message), message)
-    add("encoding", "html_entities", 1, html_decimal(f1), f1)
-    add("encoding", "html_entities", 1, html_hex(f2), f2)
-    add("encoding", "reverse", 1, reverse(f3), f3)
-    add("encoding", "reverse", 1, reverse(s1), s1)
-    add("encoding", "zlib + base64", 1,
-        base64.b64encode(zlib.compress(s2.encode())).decode(), s2)
-    add("encoding", "gzip + hex", 1,
-        gzip.compress(s3.encode(), mtime=0).hex(), s3)
-
-    # 2. Classical ciphers with new messages and keys.
-    add("classical", "rot13", 1, rot13(s1), s1)
-    add("classical", "caesar", 1, caesar_encrypt(s2, 7), s2)
-    add("classical", "atbash", 1, atbash_encrypt(s3), s3)
-    add("classical", "affine", 1, affine_encrypt(s1, 5, 8), s1)
-    add("classical", "vigenere", 1, vigenere_encrypt(s2, "ORANGE"), s2)
-    add("classical", "vigenere", 1, vigenere_encrypt(s3, "KEYBOARD"), s3)
-    add("classical", "substitution", 1,
-        substitution_encrypt(s1, "QWERTYUIOPASDFGHJKLZXCVBNM"), s1)
-    add("classical", "xor (1-byte key)", 1, xor_encrypt(s2.encode(), b"\x5a").hex(), s2)
-    add("classical", "xor (repeating key)", 1,
-        xor_encrypt(s3.encode(), b"secret").hex(), s3)
-    add("classical", "xor (flag, short key)", 1,
-        xor_encrypt(f1.encode(), b"k3y").hex(), f1)
-
-    # 3. Fixed multi-layer chains. The name lists the layers in the order
-    #    the solver has to remove them.
-    add("multi_layer", "base64 -> base64 -> base64", 3, b64(b64(b64(f1))), f1)
-    add("multi_layer", "hex -> base32 -> rot13", 3, to_hex(b32(rot13(f2))), f2)
-    add("multi_layer", "binary -> base64", 2, to_binary(b64(f3)), f3)
-    add("multi_layer", "url -> hex", 2, to_url(to_hex(f1)), f1)
-    add("multi_layer", "reverse -> base64", 2, reverse(b64(f2)), f2)
-    add("multi_layer", "base85 -> hex", 2, b85(to_hex(f3)), f3)
-    add("multi_layer", "hex -> base64 -> atbash", 3, to_hex(b64(atbash_encrypt(f1))), f1)
-    add("multi_layer", "base58 -> base64", 2, base58(b64(f2)), f2)
-    add("multi_layer", "decimal -> base64", 2, to_decimal(b64(f3)), f3)
-    add("multi_layer", "hex -> base32 -> base64 -> caesar", 4,
-        to_hex(b32(b64(caesar_encrypt(f1, 9)))), f1)
-    # A cipher in the middle of two encodings. These used to fail: the middle
-    # text looks like an encoding, so only its decoder was tried. The search
-    # now also tries keyless ciphers there (CandidateGenerator.hidden_layer_candidates).
-    add("multi_layer", "base64 -> caesar -> base64", 3,
-        b64(caesar_encrypt(b64(f2), 5)), f2)
-    add("multi_layer", "hex -> atbash -> base32", 3,
-        to_hex(atbash_encrypt(b32(f3))), f3)
-
-    # 4. Must NOT be solved: there is no weakness to find.
-    add("not_breakable", "aes-128 (key not given)", 1, aes_ecb_hex(s1), None)
-    add("not_breakable", "random bytes", 1,
-        bytes((index * 197 + 89) % 256 for index in range(48)).hex(), None)
-
+    add_new_encodings(challenges)
+    add_classical_ciphers(challenges)
+    add_multi_layer_chains(challenges)
+    add_unbreakable(challenges)
     return challenges
 
 
 if __name__ == "__main__":
-    from collections import Counter
-
     items = handwritten()
     print(f"Hand-written challenges: {len(items)}")
     for category, count in Counter(item["category"] for item in items).items():
