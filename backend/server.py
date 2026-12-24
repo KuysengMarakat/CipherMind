@@ -13,8 +13,7 @@ Run from the project root:
     python3 backend/server.py          # http://localhost:8000
     python3 backend/server.py 8080     # a different port
 
-Then open the printed address. The server listens on 127.0.0.1 only,
-so it is reachable from this computer and nowhere else.
+The server listens on 127.0.0.1 only, so only this computer can reach it.
 """
 
 import json
@@ -47,13 +46,12 @@ def safe_path(url_path, base=None):
     """
     Map a URL path to a file inside webapp/, or None if it points outside.
 
-    The path is normalised first, then os.path.commonpath checks that the
-    result is still inside the folder. This blocks "../" tricks and also
-    sibling folders whose names merely start the same way (webapp-old/).
+    commonpath blocks "../" tricks and also sibling folders whose names
+    only start the same way (such as webapp-old/).
     """
     base = os.path.realpath(base or WEBAPP)
-    rel = url_path.lstrip("/") or "index.html"
-    full = os.path.realpath(os.path.join(base, rel))
+    relative = url_path.lstrip("/") or "index.html"
+    full = os.path.realpath(os.path.join(base, relative))
     if os.path.commonpath([base, full]) != base:
         return None
     if os.path.isdir(full):
@@ -62,11 +60,14 @@ def safe_path(url_path, base=None):
 
 
 class Handler(BaseHTTPRequestHandler):
+    """Handle one HTTP request: a page file, /health or /api/solve."""
+
     server_version = "CipherMind/" + VERSION
 
     # ---- helpers -----------------------------------------------------
 
     def _send_json(self, obj, status=200):
+        """Send a Python dict as a JSON response."""
         body = json.dumps(obj).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -75,6 +76,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _serve_file(self, url_path):
+        """Send a file from webapp/, or 404 if it does not exist there."""
         full = safe_path(url_path)
         if not full or not os.path.isfile(full):
             self.send_error(404, "Not found")
@@ -83,9 +85,10 @@ class Handler(BaseHTTPRequestHandler):
         with open(full, "rb") as handle:
             data = handle.read()
 
-        ext = os.path.splitext(full)[1]
+        extension = os.path.splitext(full)[1]
+        content_type = CONTENT_TYPES.get(extension, "application/octet-stream")
         self.send_response(200)
-        self.send_header("Content-Type", CONTENT_TYPES.get(ext, "application/octet-stream"))
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -93,6 +96,7 @@ class Handler(BaseHTTPRequestHandler):
     # ---- routes ------------------------------------------------------
 
     def do_GET(self):
+        """Answer /health, or send a page file."""
         path = self.path.split("?")[0]
         if path == "/health":
             self._send_json({"status": "ok", "version": VERSION})
@@ -100,6 +104,7 @@ class Handler(BaseHTTPRequestHandler):
         self._serve_file(path)
 
     def do_POST(self):
+        """Only /api/solve accepts POST."""
         path = self.path.split("?")[0]
         if path != "/api/solve":
             self.send_error(404, "Not found")
@@ -118,22 +123,30 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(text, str) or not text.strip():
                 self._send_json({"error": "Paste a challenge first."}, status=400)
                 return
-            self._send_json(simple_api.solve_for_people(
+            result = simple_api.solve_for_people(
                 text, payload.get("flag_prefix"), payload.get("wordlist")
-            ))
+            )
+            self._send_json(result)
         except (ValueError, TypeError, AttributeError):
+            # Not JSON, or JSON that is not an object (such as a list).
             self._send_json({"error": "The request could not be read."}, status=400)
         except Exception as error:  # keep the server alive on engine errors
             self._send_json({"error": f"Something went wrong while solving: {error}"}, status=500)
 
     def log_message(self, fmt, *args):
-        # One quiet line per request.
+        """Print one short line per request."""
         sys.stderr.write(f"  {self.address_string()} {fmt % args}\n")
 
 
 def main(argv=None):
-    argv = argv if argv is not None else sys.argv[1:]
-    port = int(argv[0]) if argv else 8000
+    """Start the web server. The first argument, if given, is the port."""
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv:
+        port = int(argv[0])
+    else:
+        port = 8000
+
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print("CipherMind web server")
     print(f"  Open:  http://localhost:{port}")

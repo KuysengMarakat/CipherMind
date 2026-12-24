@@ -45,7 +45,7 @@ project demo. Runs on the user's own machine; not deployed publicly.
   a bounded dictionary check, AES/ECB detection. Correct AES/RSA are never "decrypted".
 - Status labels: Verified, Partially verified, Unsolved.
 - Known limits: very short Vigenère/substitution text, repeating-key XOR without a flag prefix,
-  a keyed cipher (Affine, Vigenère, XOR, substitution) hidden between two encodings.
+  Vigenère, XOR or substitution hidden between two encodings. See "Future work" in README.
 - One web surface: a simple paste-and-solve page.
 
 ## Brand Commitments

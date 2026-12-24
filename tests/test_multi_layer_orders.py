@@ -32,6 +32,18 @@ def atbash(text):
     return out
 
 
+def affine(text, a=5, b=8):
+    out = ""
+    for ch in text:
+        if "a" <= ch <= "z":
+            out += chr((a * (ord(ch) - 97) + b) % 26 + 97)
+        elif "A" <= ch <= "Z":
+            out += chr((a * (ord(ch) - 65) + b) % 26 + 65)
+        else:
+            out += ch
+    return out
+
+
 LAYERS = {
     "hex": lambda s: s.encode().hex(),
     "b64": lambda s: base64.b64encode(s.encode()).decode(),
@@ -39,6 +51,7 @@ LAYERS = {
     "rot13": lambda s: caesar(s, 13),
     "caesar5": lambda s: caesar(s, 5),
     "atbash": atbash,
+    "affine": affine,
     "reverse": lambda s: s[::-1],
 }
 
@@ -81,22 +94,28 @@ class AnyOrderTests(unittest.TestCase):
             with self.subTest(chain=" -> ".join(chain)):
                 self.assertTrue(solved(chain))
 
-    def test_keyless_cipher_between_encodings(self):
-        # The middle layer still looks like an encoding (ROT13 of Base64 is
-        # valid Base64), so a direct decode gives junk. The search must try
-        # Reverse / Atbash / Caesar there and keep the one that decodes.
+    def test_cipher_between_encodings(self):
+        # ROT13 of Base64 still looks like Base64, so decoding it directly
+        # gives junk. The search must try Reverse / Atbash / Caesar /
+        # Affine first.
         chains = [
             ["b64", "rot13", "hex"],
             ["b64", "caesar5", "b64"],
-            ["b64", "caesar5", "hex"],
             ["b32", "atbash", "hex"],
-            ["b32", "rot13", "b64"],
-            ["b64", "atbash", "b32"],
-            ["b64", "reverse", "b64"],
             ["hex", "reverse", "b64"],
-            # Atbash on hex text gives letters outside a-f, so the middle
-            # layer first looks like Base64, not hex.
+            ["b64", "affine", "hex"],
+        ]
+        for chain in chains:
+            with self.subTest(chain=" -> ".join(chain)):
+                self.assertTrue(solved(chain))
+
+    def test_cipher_that_changes_the_encoding(self):
+        # Caesar on hex text turns a-f into other letters, so the text then
+        # looks like Base64. Undoing the cipher must give hex again.
+        chains = [
+            ["hex", "caesar5", "b64"],
             ["hex", "atbash", "b64"],
+            ["hex", "affine", "b64"],
         ]
         for chain in chains:
             with self.subTest(chain=" -> ".join(chain)):

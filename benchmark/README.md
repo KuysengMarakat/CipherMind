@@ -54,9 +54,8 @@ only its decoder was tried and it gave junk. The search now also tries those
 keyless steps there and keeps one only when its output decodes cleanly.
 
 A 100% score means CipherMind covers every technique in this set, not every
-possible challenge. A keyed cipher (Affine, Vigenère, XOR, substitution)
-between two encodings is still not covered, and the set has no such
-challenge.
+possible challenge. Vigenère, XOR or substitution between two encodings is
+still not covered, and the set has no such challenge. See "Future work" in the main README.
 
 ## Reproducibility
 

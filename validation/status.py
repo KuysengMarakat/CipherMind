@@ -32,40 +32,31 @@ KEYLESS_DECODERS = {
 }
 
 
-def is_clean_decode(data, scores, step_names):
-    """
-    True for a clean, readable result produced only by keyless decoding.
+def _only_keyless_steps(step_names):
+    """True when there is at least one step and every step is a keyless decoder."""
+    if not step_names:
+        return False
+    for name in step_names:
+        if name not in KEYLESS_DECODERS:
+            return False
+    return True
 
-    Decoding has no key, so nothing was guessed: any readable text counts,
-    including names, passwords and IDs, not only dictionary words. The one
-    exception is a result that still looks like another encoding (for
-    example Base64 inside hex): that is a middle layer, not the answer.
-    """
-    if not step_names or any(name not in KEYLESS_DECODERS for name in step_names):
-        return False
-    if not isinstance(data, bytes):
-        return False
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError:
-        return False
-    if sum(ch.isalnum() for ch in text) < 2:
-        return False
-    if scores.get("printable_ratio", 0.0) < 0.95:
-        return False
-    # Reversing always gives readable characters back, so a reversed
-    # result only counts when it is made of real words.
-    if "Reverse" in step_names and scores.get("word_score", 0.0) < 0.5:
-        return False
-    return not _looks_like_another_layer(text)
+
+def _count_letters_and_digits(text):
+    """Return how many characters in text are letters or digits."""
+    count = 0
+    for ch in text:
+        if ch.isalnum():
+            count += 1
+    return count
 
 
 def _looks_like_another_layer(text):
-    """True when text is itself a recognisable encoding.
+    """
+    True when text is itself a recognisable encoding.
 
-    Very short text (under 8 characters) such as "Hi" is often valid Base32
-    or Base64 by coincidence, and real encoded layers are longer, so short
-    text is never treated as another layer.
+    Short text such as "Hi" is often valid Base32 or Base64 by chance,
+    and real encoded layers are longer, so under 8 characters never counts.
     """
     if len(text.strip()) < 8:
         return False
@@ -79,9 +70,33 @@ def _looks_like_another_layer(text):
     return mode in CandidateGenerator.ENCODED_MODES
 
 
+def is_clean_decode(data, scores, step_names):
+    """
+    True for a clean, readable result made only by keyless decoding.
+    Any readable text counts (names, passwords, IDs), unless it still
+    looks like another encoding: then it is a middle layer, not the answer.
+    """
+    if not _only_keyless_steps(step_names):
+        return False
+    if not isinstance(data, bytes):
+        return False
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    if _count_letters_and_digits(text) < 2:
+        return False
+    if scores.get("printable_ratio", 0.0) < 0.95:
+        return False
+    # Reversing always gives readable characters back, so a reversed
+    # result only counts when it is made of real words.
+    if "Reverse" in step_names and scores.get("word_score", 0.0) < 0.5:
+        return False
+    return not _looks_like_another_layer(text)
+
+
 def get_status(data, scores, flag_matched, chain_reproduced=True, step_names=None):
     """Return VERIFIED, PARTIALLY VERIFIED or UNSOLVED for one result."""
-
     if flag_matched and chain_reproduced:
         return VERIFIED
 

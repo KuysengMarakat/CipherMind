@@ -1,9 +1,11 @@
+"""Caesar cipher plugins: one plugin for each shift."""
 
-from plugins.base import Plugin
+from plugins.base import Plugin, has_english_letter
 from classical.caesar import caesar_decrypt
 
 
 class CaesarPlugin(Plugin):
+    """Decrypt Caesar with one fixed shift."""
 
     name = "Caesar"
 
@@ -11,59 +13,35 @@ class CaesarPlugin(Plugin):
 
     keeps_encoding_alphabet = True
 
-    # Create a plugin for a specific shift
     def __init__(self, shift=0):
 
         self.shift = shift
 
         self.name = f"Caesar (Shift {shift})"
 
-
-    # Check whether input is suitable for Caesar
     def detect(self, state):
+        """Any English letter makes the input worth a try.
 
-        if not isinstance(state, str):
+        0.5 means "worth testing", not "this is Caesar".
+        """
 
-            return 0.0
+        if isinstance(state, str) and has_english_letter(state):
+            return 0.5
 
-        if not state.strip():
+        return 0.0
 
-            return 0.0
-
-        # Check for English alphabet characters
-        letters = [
-            char for char in state
-            if char.isascii() and char.isalpha()
-        ]
-
-        if not letters:
-
-            return 0.0
-
-        # This means the input is worth testing,
-        # not that Caesar encryption is confirmed.
-        return 0.5
-
-
-    # Perform Caesar decryption
     def apply(self, state):
+        """Decrypt with this plugin's shift and return bytes."""
 
         if not isinstance(state, str):
-
             raise TypeError("Input must be text")
 
-        # Decrypt using the selected shift
-        result = caesar_decrypt(
-            state,
-            self.shift
-        )
+        result = caesar_decrypt(state, self.shift)
 
-        # Return bytes like our Base64 plugin
         return result.encode("utf-8")
 
-
-    # Explain the operation
     def explain(self, params=None):
+        """Describe the shift used."""
 
         return (
             f"Decrypted using Caesar Cipher "
@@ -71,17 +49,15 @@ class CaesarPlugin(Plugin):
         )
 
 
-# Generate the 25 useful Caesar plugins.
-# Shift 0 changes nothing, so it is left out: it would only add a
-# duplicate of the input to the search.
 def create_caesar_plugins():
+    """Return the 25 useful Caesar plugins (shifts 1 to 25).
+
+    Shift 0 changes nothing, so it would only add a copy of the input.
+    """
 
     plugins = []
 
     for shift in range(1, 26):
-
-        plugin = CaesarPlugin(shift)
-
-        plugins.append(plugin)
+        plugins.append(CaesarPlugin(shift))
 
     return plugins

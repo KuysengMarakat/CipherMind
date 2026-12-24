@@ -1,6 +1,13 @@
 
-# Convert text into uppercase English letters
+# ==========================================
+# Vigenere Key Length: Index of Coincidence
+# ==========================================
+# Index of coincidence (IoC): English text repeats letters more than
+# random text. English scores about 0.066, random letters about 0.038.
+
+
 def get_letters(text):
+    """Keep only the English letters of the text, in upper case."""
 
     if not isinstance(text, str):
         raise TypeError("Input must be text")
@@ -8,85 +15,71 @@ def get_letters(text):
     letters = ""
 
     for char in text:
-
         if char.isascii() and char.isalpha():
-
             letters += char.upper()
 
     return letters
 
 
-# Calculate Index of Coincidence
 def calculate_ioc(text):
+    """Chance that two letters picked at random from the text are the same."""
 
     letters = get_letters(text)
-
     total = len(letters)
 
-    # IOC requires at least two letters
+    # We need at least two letters to pick a pair
     if total < 2:
         return 0.0
 
-    # Count the frequency of each letter
+    # Count how many times each letter appears
     frequencies = {}
 
     for char in letters:
-
         if char not in frequencies:
             frequencies[char] = 0
-
         frequencies[char] += 1
 
-    # Calculate the IOC numerator
+    # IoC = sum of n * (n - 1) for each letter, divided by N * (N - 1)
     numerator = 0
 
     for frequency in frequencies.values():
-
         numerator += frequency * (frequency - 1)
 
-    # Calculate the IOC denominator
     denominator = total * (total - 1)
 
     return numerator / denominator
 
 
-# Calculate average IOC for a possible key length
 def average_ioc_for_key_length(ciphertext, key_length):
+    """Split the text into columns (one per key letter) and average their IoC.
+
+    With the right key length, each column is a simple Caesar text,
+    so its IoC looks like English.
+    """
 
     if key_length < 1:
         raise ValueError("Key length must be positive")
 
     letters = get_letters(ciphertext)
 
-    # Divide ciphertext into groups
-    groups = []
+    scores = []
 
     for position in range(key_length):
 
-        group = letters[position::key_length]
+        # Every key_length-th letter was shifted by the same key letter
+        column = letters[position::key_length]
 
-        if len(group) >= 2:
+        if len(column) >= 2:
+            scores.append(calculate_ioc(column))
 
-            groups.append(group)
-
-    if not groups:
+    if not scores:
         return 0.0
 
-    # Calculate IOC for every group
-    scores = []
-
-    for group in groups:
-
-        score = calculate_ioc(group)
-
-        scores.append(score)
-
-    # Calculate average IOC
     return sum(scores) / len(scores)
 
 
-# Estimate possible Vigenere key lengths
 def estimate_key_lengths(ciphertext, max_key_length=12):
+    """Score every key length from 1 to max_key_length. Best (highest IoC) first."""
 
     if not isinstance(max_key_length, int) or max_key_length < 1:
         raise ValueError("Maximum key length must be a positive integer")
@@ -96,34 +89,17 @@ def estimate_key_lengths(ciphertext, max_key_length=12):
     if len(letters) < 4:
         return []
 
-    # Avoid key lengths with too few letters per group
-    max_key_length = min(
-        max_key_length,
-        len(letters) // 2
-    )
+    # Each column needs at least two letters
+    max_key_length = min(max_key_length, len(letters) // 2)
 
     results = []
 
-    # Try different possible key lengths
     for key_length in range(1, max_key_length + 1):
-
-        score = average_ioc_for_key_length(
-            letters,
-            key_length
-        )
-
         results.append({
-
             "key_length": key_length,
-
-            "ioc": score
-
+            "ioc": average_ioc_for_key_length(letters, key_length)
         })
 
-    # Higher IOC scores appear first
-    results.sort(
-        key=lambda item: item["ioc"],
-        reverse=True
-    )
+    results.sort(key=lambda item: item["ioc"], reverse=True)
 
     return results

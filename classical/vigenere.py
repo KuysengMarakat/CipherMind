@@ -1,12 +1,19 @@
 
-# Convert a letter into a number
+# ==========================================
+# Vigenere Cipher
+# ==========================================
+# Like Caesar, but the shift changes for every letter.
+# The shifts come from a keyword that repeats (LEMON -> LEMONLEMON...).
+
+
 def letter_to_number(char):
+    """Convert a letter to 0-25 (A or a = 0)."""
 
     return ord(char.upper()) - ord("A")
 
 
-# Convert a number into a letter
 def number_to_letter(number, uppercase=True):
+    """Convert 0-25 back to a letter, in upper or lower case."""
 
     letter = chr(number + ord("A"))
 
@@ -16,8 +23,8 @@ def number_to_letter(number, uppercase=True):
     return letter.lower()
 
 
-# Check whether the keyword is valid
 def validate_key(key):
+    """Check the keyword and return it in upper case."""
 
     if not isinstance(key, str):
         raise TypeError("Key must be text")
@@ -28,8 +35,8 @@ def validate_key(key):
     return key.upper()
 
 
-# Perform Vigenere transformation
 def vigenere_transform(text, key, decrypt=False):
+    """Encrypt (or decrypt) text with the keyword. Non-letters stay the same."""
 
     if not isinstance(text, str):
         raise TypeError("Input must be text")
@@ -38,63 +45,39 @@ def vigenere_transform(text, key, decrypt=False):
 
     result = []
 
+    # Only letters use up a key letter, so we count them separately
     key_index = 0
 
-    # Process each character
     for char in text:
 
-        # Handle uppercase and lowercase English letters
-        if char.isascii() and char.isalpha():
-
-            # Get the text letter number
-            text_number = letter_to_number(char)
-
-            # Get the corresponding key letter
-            key_number = letter_to_number(
-                key[key_index % len(key)]
-            )
-
-            # Encrypt or decrypt
-            if decrypt:
-                new_number = (
-                    text_number - key_number
-                ) % 26
-
-            else:
-                new_number = (
-                    text_number + key_number
-                ) % 26
-
-            # Keep the original letter case
-            new_char = number_to_letter(
-                new_number,
-                char.isupper()
-            )
-
-            result.append(new_char)
-
-            # Move to the next key letter
-            key_index += 1
-
-        else:
-
-            # Preserve spaces, numbers and symbols
+        if not (char.isascii() and char.isalpha()):
+            # Spaces, digits and symbols are not encrypted
             result.append(char)
+            continue
+
+        text_number = letter_to_number(char)
+        key_number = letter_to_number(key[key_index % len(key)])
+
+        if decrypt:
+            new_number = (text_number - key_number) % 26
+        else:
+            new_number = (text_number + key_number) % 26
+
+        # Keep the original upper or lower case
+        result.append(number_to_letter(new_number, char.isupper()))
+
+        key_index += 1
 
     return "".join(result)
 
 
-# Encrypt a message
 def vigenere_encrypt(text, key):
+    """Encrypt text with a Vigenere keyword."""
 
     return vigenere_transform(text, key)
 
 
-# Decrypt a message
 def vigenere_decrypt(text, key):
+    """Decrypt text with a Vigenere keyword."""
 
-    return vigenere_transform(
-        text,
-        key,
-        decrypt=True
-    )
+    return vigenere_transform(text, key, decrypt=True)

@@ -1,8 +1,7 @@
+"""Affine cipher plugins: one plugin for each key pair (a, b)."""
 
-# Import the base plugin
-from plugins.base import Plugin
+from plugins.base import Plugin, has_english_letter
 
-# Import Affine decryption
 from classical.affine import (
     affine_decrypt,
     VALID_A_VALUES
@@ -10,47 +9,37 @@ from classical.affine import (
 
 
 class AffinePlugin(Plugin):
+    """Decrypt Affine with one fixed key pair (a, b)."""
 
     cost = 1
+    # Affine changes letters only, so encoded text keeps its look.
+    keeps_encoding_alphabet = True
 
-    # Store the two Affine keys
     def __init__(self, a, b):
 
+        # a is the multiply key, b is the add key.
         self.a = a
         self.b = b
 
         self.name = f"Affine (a={a}, b={b})"
 
-
-    # Check whether input contains English letters
     def detect(self, state):
+        """Any English letter makes the input worth a try."""
 
-        if not isinstance(state, str):
-            return 0.0
-
-        for char in state:
-
-            if char.isascii() and char.isalpha():
-
-                return 0.5
+        if isinstance(state, str) and has_english_letter(state):
+            return 0.5
 
         return 0.0
 
-
-    # Decrypt using the selected keys
     def apply(self, state):
+        """Decrypt with this plugin's keys."""
 
-        plaintext = affine_decrypt(
-            state,
-            self.a,
-            self.b
-        )
+        plaintext = affine_decrypt(state, self.a, self.b)
 
         return plaintext.encode("utf-8")
 
-
-    # Explain the operation
     def explain(self, params=None):
+        """Describe the keys used."""
 
         return (
             f"Decrypted using Affine Cipher "
@@ -58,23 +47,19 @@ class AffinePlugin(Plugin):
         )
 
 
-# Generate all possible Affine plugins
 def create_affine_plugins():
+    """Return one AffinePlugin for every useful key pair."""
 
     plugins = []
 
-    # Try every valid multiplication key
     for a in VALID_A_VALUES:
 
-        # Try every addition key
         for b in range(26):
 
             # a = 1, b = 0 changes nothing (x -> x), so skip it.
             if a == 1 and b == 0:
                 continue
 
-            plugin = AffinePlugin(a, b)
-
-            plugins.append(plugin)
+            plugins.append(AffinePlugin(a, b))
 
     return plugins

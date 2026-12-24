@@ -60,7 +60,7 @@ flows through the system, and where to start reading.
 | `plugins/` | One small class per transformation; all registered in `registry.py` | `base.py` (interface), `registry.py`, one file per encoding/cipher/attack |
 | `decoders/` | Encoding helpers used by plugins | `base58_decoder.py`, `extra_decoders.py` |
 | `classical/` | Classical cipher maths and attacks | Caesar, Atbash, Affine, Vigenère (Kasiski, index of coincidence, hill climbing), substitution (hill climbing), XOR (Hamming distance, known-plaintext) |
-| `modern/` | Modern-crypto analysis **and** a separate key-based toolbox | Analysis: `rsa_solver.py`, `rsa_checks.py`, `aes_checks.py`, `encryption_hint.py`, `hash_identifier.py`, `hash_cracking.py`. Toolbox (`crypto`/`hash` commands): `aes.py`, `rsa.py`, `legacy_des.py`, `diffie_hellman.py`, `ecc.py`, `hashing.py`, `cli.py` |
+| `modern/` | Modern cryptography analysis and hashing | `rsa_solver.py`, `rsa_checks.py`, `aes_checks.py`, `encryption_hint.py`, `hash_identifier.py`, `hash_cracking.py`, `hashing.py`, `cli.py` |
 | `maths/` | Number-theory helpers shared by the cipher code | `number_theory.py`: extended GCD, modular inverse, Chinese remainder theorem, exact integer root |
 
 ### Output and interfaces

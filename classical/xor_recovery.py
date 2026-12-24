@@ -1,22 +1,27 @@
 
-# Import XOR decryption
+# ==========================================
+# Repeating-key XOR Recovery
+# ==========================================
+# 1. Guess the key length with Hamming distance.
+# 2. Split the bytes into columns: one column per key byte.
+# 3. Each column is single-byte XOR, so pick the most English byte.
+# 4. Improve the whole key and score the plaintext.
+
 from classical.xor import xor_decrypt
 
-# Import single-byte XOR analysis
 from classical.xor_analysis import (
-    analyze_single_byte_xor,
     calculate_printable_ratio,
-    calculate_english_score
+    calculate_english_score,
+    decrypt_single_byte_xor
 )
 
-# Import CipherMind scoring system
 from scoring.scorer import analyze_candidate, QUADGRAM_SCORES, FLOOR_SCORE
 
 from scoring.quadgram_score import calculate_quadgram_score
 
 
-# How often each letter appears in English text (a..z), plus the space,
-# which is the most common character of all.
+# How often each letter a-z appears in English text, plus the space,
+# which is the most common character of all
 LETTER_FREQ = [
     0.0651, 0.0124, 0.0217, 0.0349, 0.1041, 0.0198, 0.0158, 0.0493, 0.0558,
     0.0009, 0.0050, 0.0331, 0.0202, 0.0564, 0.0596, 0.0137, 0.0009, 0.0497,
@@ -25,90 +30,79 @@ LETTER_FREQ = [
 SPACE_FREQ = 0.1918
 
 
-def column_english_score(data):
-    """Score one column by how English its characters are (space included).
+# ==========================================
+# 1. Score English-like Bytes
+# ==========================================
 
-    Letters score by their English frequency and spaces score highest, so a
-    key byte that turns letters into digits and symbols (a common wrong
-    answer) loses to the right one. Unprintable bytes are penalised.
+def is_printable_byte(byte):
+    """True for printable ASCII, tab and newline."""
+
+    return 32 <= byte <= 126 or byte in (9, 10, 13)
+
+
+def is_letter_or_space(byte):
+    """True for A-Z, a-z and space."""
+
+    return byte == 32 or 65 <= byte <= 90 or 97 <= byte <= 122
+
+
+def column_english_score(data):
+    """Score one column by how English its characters are (higher is better).
+
+    Spaces score highest and letters score by their English frequency,
+    so a key byte that turns letters into digits and symbols loses.
     """
+
     score = 0.0
+
     for b in data:
         if b == 32:
             score += SPACE_FREQ
         elif 97 <= b <= 122:
             score += LETTER_FREQ[b - 97]
         elif 65 <= b <= 90:
-            # English text is mostly lowercase. A key byte that is off by
-            # one bit only swaps letter case, so prefer the lowercase one.
+            # Most English text is lower case. A key byte that is wrong by
+            # one bit only changes the case, so prefer lower case.
             score += LETTER_FREQ[b - 65] * 0.6
         elif 33 <= b <= 126 or b in (9, 10, 13):
             score += 0.002
         else:
-            score -= 0.5
+            score -= 0.5      # unprintable byte
+
     return score
-
-
-def best_key_byte(column):
-    """The key byte that makes this column read most like English text."""
-    return max(range(256), key=lambda k: column_english_score(bytes(c ^ k for c in column)))
 
 
 def xor_text_fitness(plaintext):
     """English-likeness of a whole decryption (higher is better).
 
-    Quadgram score of the letters, minus penalties for bytes that are not
-    printable and for bytes that are not letters or spaces, so readable
-    text wins over symbol-heavy junk with English-looking fragments.
+    Quadgram score, minus penalties for unprintable bytes and for bytes
+    that are not letters or spaces (real English is mostly letters and spaces).
     """
+
     size = max(len(plaintext), 1)
-    printable = sum(32 <= b <= 126 or b in (9, 10, 13) for b in plaintext)
-    # Letters and spaces make up most of real English text.
-    wordlike = sum(b == 32 or 65 <= b <= 90 or 97 <= b <= 122 for b in plaintext)
+    printable = 0
+    wordlike = 0
+
+    for byte in plaintext:
+        if is_printable_byte(byte):
+            printable += 1
+        if is_letter_or_space(byte):
+            wordlike += 1
+
     quadgram = calculate_quadgram_score(plaintext, QUADGRAM_SCORES, FLOOR_SCORE)
+
     if quadgram is None:
         quadgram = FLOOR_SCORE
+
     return quadgram - 10 * (1 - printable / size) - 4 * (1 - wordlike / size)
 
 
-def refine_xor_key(ciphertext, key, rounds=2):
-    """
-    Improve a repeating XOR key by hill climbing (like Vigenere).
-
-    Per-column letter statistics are unreliable on short text, so for each
-    key position try every byte that keeps that column printable, and keep
-    the one that makes the whole decryption read most like English.
-    """
-    sample = ciphertext[:400]
-    key = list(key)
-    best = xor_text_fitness(xor_decrypt(sample, bytes(key)))
-
-    for _ in range(rounds):
-        improved = False
-        for position in range(len(key)):
-            column = sample[position::len(key)]
-            for value in range(256):
-                if value == key[position]:
-                    continue
-                # Skip bytes that would make this column unreadable.
-                if not all(32 <= c ^ value <= 126 or c ^ value in (9, 10, 13) for c in column):
-                    continue
-                trial = key.copy()
-                trial[position] = value
-                score = xor_text_fitness(xor_decrypt(sample, bytes(trial)))
-                if score > best:
-                    best, key, improved = score, trial, True
-        if not improved:
-            break
-
-    return bytes(key)
-
-
 # ==========================================
-# 1. Normalize Repeating XOR Key
+# 2. Normalize Repeating XOR Key
 # ==========================================
 
 def normalize_repeating_key(key):
+    """Return the shortest key that repeats to form key (b"abcabc" -> b"abc")."""
 
     if not isinstance(key, bytes):
         raise TypeError("Key must be bytes")
@@ -116,30 +110,26 @@ def normalize_repeating_key(key):
     if not key:
         raise ValueError("Key cannot be empty")
 
-    # Try possible shorter key lengths
     for length in range(1, len(key) + 1):
 
-        # The key must divide evenly
+        # A shorter key must fit a whole number of times
         if len(key) % length != 0:
             continue
 
-        # Extract possible shorter key
         short_key = key[:length]
 
-        # Check whether it reproduces the original key
-        repeated_key = short_key * (len(key) // length)
-
-        if repeated_key == key:
+        if short_key * (len(key) // length) == key:
             return short_key
 
     return key
 
 
 # ==========================================
-# 2. Calculate Hamming Distance
+# 3. Calculate Hamming Distance
 # ==========================================
 
 def calculate_hamming_distance(first, second):
+    """Number of bits that differ between two equal-length byte blocks."""
 
     if len(first) != len(second):
         raise ValueError("Both blocks must have equal length")
@@ -147,19 +137,61 @@ def calculate_hamming_distance(first, second):
     distance = 0
 
     for index in range(len(first)):
-
         difference = first[index] ^ second[index]
-
         distance += bin(difference).count("1")
 
     return distance
 
 
 # ==========================================
-# 3. Estimate Possible Key Lengths
+# 4. Estimate Possible Key Lengths
 # ==========================================
+# Blocks encrypted with the same key bytes differ in fewer bits
+# (English vs English) than blocks with mismatched key bytes.
+# So the right key length gives the smallest average distance.
+
+def split_into_blocks(ciphertext, key_length, max_blocks=20):
+    """Cut the start of the ciphertext into blocks of key_length bytes."""
+
+    blocks = []
+
+    for position in range(0, len(ciphertext) - key_length + 1, key_length):
+
+        blocks.append(ciphertext[position:position + key_length])
+
+        # 20 blocks give a reliable average; 4 often picked a multiple
+        # of the real key length
+        if len(blocks) == max_blocks:
+            break
+
+    return blocks
+
+
+def average_block_distance(blocks, key_length):
+    """Average Hamming distance per byte over every pair of blocks.
+
+    Returns None if there are fewer than two blocks.
+    """
+
+    total_distance = 0
+    comparisons = 0
+
+    for first_index in range(len(blocks)):
+        for second_index in range(first_index + 1, len(blocks)):
+
+            distance = calculate_hamming_distance(blocks[first_index], blocks[second_index])
+
+            total_distance += distance / key_length
+            comparisons += 1
+
+    if comparisons == 0:
+        return None
+
+    return total_distance / comparisons
+
 
 def estimate_xor_key_lengths(ciphertext, max_key_length=12):
+    """Score key lengths 1 to max_key_length. Smallest distance (best) first."""
 
     if not isinstance(ciphertext, bytes):
         raise TypeError("Ciphertext must be bytes")
@@ -172,74 +204,104 @@ def estimate_xor_key_lengths(ciphertext, max_key_length=12):
 
     results = []
 
-    # Try different possible key lengths
     for key_length in range(1, max_key_length + 1):
 
+        # We need at least two blocks to compare
         if key_length * 2 > len(ciphertext):
             continue
 
-        blocks = []
+        blocks = split_into_blocks(ciphertext, key_length)
+        average_distance = average_block_distance(blocks, key_length)
 
-        # Divide ciphertext into equal-sized blocks
-        for position in range(
-            0,
-            len(ciphertext) - key_length + 1,
-            key_length
-        ):
-
-            block = ciphertext[position:position + key_length]
-
-            blocks.append(block)
-
-            # More blocks give a far more reliable average distance.
-            # (Four blocks was too few and often picked a multiple of
-            # the real key length.)
-            if len(blocks) == 20:
-                break
-
-        total_distance = 0
-        comparisons = 0
-
-        # Compare every pair of blocks
-        for first_index in range(len(blocks)):
-
-            for second_index in range(
-                first_index + 1,
-                len(blocks)
-            ):
-
-                distance = calculate_hamming_distance(
-                    blocks[first_index],
-                    blocks[second_index]
-                )
-
-                total_distance += distance / key_length
-
-                comparisons += 1
-
-        if comparisons == 0:
+        if average_distance is None:
             continue
-
-        average_distance = total_distance / comparisons
 
         results.append({
             "key_length": key_length,
             "distance": round(average_distance, 4)
         })
 
-    # Smaller distances are more promising
-    results.sort(
-        key=lambda item: item["distance"]
-    )
+    results.sort(key=lambda item: item["distance"])
 
     return results
 
 
 # ==========================================
-# 4. Recover Repeating XOR Key
+# 5. Recover Repeating XOR Key
 # ==========================================
 
+def best_key_byte(column):
+    """The key byte (0-255) that makes this column read most like English.
+
+    On a tie the smallest byte wins.
+    """
+
+    best_byte = 0
+    best_score = float("-inf")
+
+    for key_byte in range(256):
+
+        score = column_english_score(decrypt_single_byte_xor(column, key_byte))
+
+        if score > best_score:
+            best_score = score
+            best_byte = key_byte
+
+    return best_byte
+
+
+def column_stays_printable(column, value):
+    """True if XOR with value keeps every byte of the column printable."""
+
+    for byte in column:
+        if not is_printable_byte(byte ^ value):
+            return False
+
+    return True
+
+
+def refine_xor_key(ciphertext, key, rounds=2):
+    """Improve a key by hill climbing (like Vigenere): try other bytes at each
+    position and keep any change that makes the whole text more English.
+    """
+
+    # 400 bytes are enough to judge English and keep long inputs fast
+    sample = ciphertext[:400]
+
+    key = list(key)
+    best_score = xor_text_fitness(xor_decrypt(sample, bytes(key)))
+
+    for _ in range(rounds):
+
+        improved = False
+
+        for position in range(len(key)):
+
+            column = sample[position::len(key)]
+
+            for value in range(256):
+
+                # Skip the current byte and bytes that make the column unreadable
+                if value == key[position] or not column_stays_printable(column, value):
+                    continue
+
+                trial = key.copy()
+                trial[position] = value
+                score = xor_text_fitness(xor_decrypt(sample, bytes(trial)))
+
+                if score > best_score:
+                    best_score = score
+                    key = trial
+                    improved = True
+
+        if not improved:
+            break
+
+    return bytes(key)
+
+
 def recover_repeating_xor_key(ciphertext, key_length):
+    """Recover the key for one key length and decrypt the ciphertext."""
 
     if not isinstance(ciphertext, bytes):
         raise TypeError("Ciphertext must be bytes")
@@ -250,60 +312,76 @@ def recover_repeating_xor_key(ciphertext, key_length):
     if key_length * 2 > len(ciphertext):
         raise ValueError("Ciphertext is too short for this key length")
 
+    # Every key_length-th byte was XORed with the same key byte
     key_values = []
 
-    # Recover each individual key byte
     for position in range(key_length):
+        column = ciphertext[position::key_length]
+        key_values.append(best_key_byte(column))
 
-        group = ciphertext[position::key_length]
-
-        # Pick the byte that makes this column most English-like
-        key_values.append(best_key_byte(group))
-
-    # Reconstruct the complete key, then refine it on the whole text
     recovered_key = refine_xor_key(ciphertext, bytes(key_values))
 
-    # Normalize repeated key
     key = normalize_repeating_key(recovered_key)
-
-    # Decrypt using normalized key
-    plaintext = xor_decrypt(
-        ciphertext,
-        key
-    )
+    plaintext = xor_decrypt(ciphertext, key)
 
     return {
-
         "key": key,
-
         "key_hex": key.hex(),
-
         "key_length": len(key),
-
         "estimated_key_length": key_length,
-
         "plaintext": plaintext,
-
-        "printable_ratio": calculate_printable_ratio(
-            plaintext
-        ),
-
-        "english_score": calculate_english_score(
-            plaintext
-        )
-
+        "printable_ratio": calculate_printable_ratio(plaintext),
+        "english_score": calculate_english_score(plaintext)
     }
 
 
 # ==========================================
-# 5. Automatically Analyze Repeating XOR
+# 6. Automatically Analyze Repeating XOR
 # ==========================================
+
+def add_candidate_scores(result, length_guess, ciphertext):
+    """Add the key length guess and the full plaintext scores to a result."""
+
+    scores = analyze_candidate(ciphertext, result["plaintext"])
+
+    result["estimated_key_length"] = length_guess["key_length"]
+
+    # After normalizing, the real key can be shorter than the guess
+    result["key_length"] = len(result["key"])
+
+    result["distance"] = length_guess["distance"]
+    result["quality_score"] = scores["quality_score"]
+    result["word_score"] = scores["word_score"]
+    result["quadgram_score"] = scores["quadgram_score"]
+    result["scores"] = scores
+
+
+def repeating_xor_rank(candidate):
+    """Sort key (used with reverse=True): quality, then printable, then quadgram.
+
+    On a tie the shorter key wins, then the smaller distance.
+    """
+
+    quadgram = candidate["quadgram_score"]
+
+    if quadgram is None:
+        quadgram = float("-inf")
+
+    return (
+        round(candidate["quality_score"], 3),
+        candidate["printable_ratio"],
+        quadgram,
+        -candidate["key_length"],
+        -candidate["distance"]
+    )
+
 
 def analyze_repeating_key_xor(
     ciphertext,
     max_key_length=12,
     top_key_lengths=5
 ):
+    """Try the best key length guesses and return all candidates, best first."""
 
     if not isinstance(ciphertext, bytes):
         raise TypeError("Ciphertext must be bytes")
@@ -311,70 +389,16 @@ def analyze_repeating_key_xor(
     if not isinstance(top_key_lengths, int) or top_key_lengths < 1:
         raise ValueError("top_key_lengths must be positive")
 
-    # STEP 1: Estimate possible key lengths
-    key_lengths = estimate_xor_key_lengths(
-        ciphertext,
-        max_key_length
-    )
-
-    # Select promising key lengths
-    key_lengths = key_lengths[:top_key_lengths]
+    length_guesses = estimate_xor_key_lengths(ciphertext, max_key_length)
 
     candidates = []
 
-    # STEP 2: Recover possible keys
-    for item in key_lengths:
+    for length_guess in length_guesses[:top_key_lengths]:
 
-        estimated_length = item["key_length"]
-
-        result = recover_repeating_xor_key(
-            ciphertext,
-            estimated_length
-        )
-
-        # STEP 3: Evaluate complete plaintext
-        scores = analyze_candidate(
-            ciphertext,
-            result["plaintext"]
-        )
-
-        # Keep both key lengths
-        result["estimated_key_length"] = estimated_length
-
-        # Use normalized key length as the actual key length
-        result["key_length"] = len(result["key"])
-
-        result["distance"] = item["distance"]
-
-        result["quality_score"] = scores["quality_score"]
-
-        result["word_score"] = scores["word_score"]
-
-        result["quadgram_score"] = scores["quadgram_score"]
-
-        result["scores"] = scores
-
+        result = recover_repeating_xor_key(ciphertext, length_guess["key_length"])
+        add_candidate_scores(result, length_guess, ciphertext)
         candidates.append(result)
 
-    # STEP 4: Rank complete plaintext candidates
-    def ranking_score(candidate):
-
-        quadgram = candidate["quadgram_score"]
-
-        if quadgram is None:
-            quadgram = float("-inf")
-
-        return (
-            round(candidate["quality_score"], 3),
-            candidate["printable_ratio"],
-            quadgram,
-            -candidate["key_length"],  # on a tie, the shorter key wins
-            -candidate["distance"]
-        )
-
-    candidates.sort(
-        key=ranking_score,
-        reverse=True
-    )
+    candidates.sort(key=repeating_xor_rank, reverse=True)
 
     return candidates

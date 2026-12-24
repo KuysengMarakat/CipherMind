@@ -19,6 +19,7 @@ DATA_FILE = (
     / "english_words.txt"
 )
 
+# A word is letters, and may contain an apostrophe such as "don't".
 WORD_PATTERN = re.compile(
     r"[A-Za-z]+(?:'[A-Za-z]+)*"
 )
@@ -62,38 +63,28 @@ FALLBACK_WORDS = {
 # ==========================================
 
 def load_english_words(file_path=DATA_FILE):
+    """Load the word list as a set of lower-case words. Use the small
+    fallback list if the file is missing or empty."""
+
+    words = set()
 
     try:
-
-        with open(
-            file_path,
-            "r",
-            encoding="utf-8"
-        ) as file:
-
-            words = {
-                line.strip().casefold()
-                for line in file
-                if line.strip()
-                and not line.startswith("#")
-            }
-
-        if words:
-            return words
+        with open(file_path, "r", encoding="utf-8") as file:
+            for line in file:
+                # Skip empty lines and "#" comment lines.
+                if line.strip() and not line.startswith("#"):
+                    words.add(line.strip().casefold())
 
     except OSError:
-        pass
+        words = set()
 
-    # Use fallback vocabulary if dataset is missing.
-    return {
-        word.casefold()
-        for word in FALLBACK_WORDS
-    }
+    if words:
+        return words
+
+    return {word.casefold() for word in FALLBACK_WORDS}
 
 
-# Load dictionary once.
-# Avoid repeatedly reading the file for every candidate.
-
+# Load the dictionary once, not again for every candidate.
 COMMON_WORDS = load_english_words()
 
 
@@ -133,43 +124,26 @@ def is_english_word(word):
 # ==========================================
 
 def calculate_word_score(data):
+    """Return the share of words in the text that are real English,
+    from 0.0 (none) to 1.0 (all)."""
 
-    # Validate input.
     if not isinstance(data, bytes):
+        raise TypeError("Input must be bytes")
 
-        raise TypeError(
-            "Input must be bytes"
-        )
-
-    # Decode UTF-8.
     try:
-
         text = data.decode("utf-8")
-
     except UnicodeDecodeError:
-
         return 0.0
 
-    # Extract English words.
-    words = WORD_PATTERN.findall(
-        text.casefold()
-    )
+    words = WORD_PATTERN.findall(text.casefold())
 
-    # No recognizable words.
     if not words:
-
         return 0.0
 
-    # Count recognized English words.
-    matched_words = sum(
-        is_english_word(word)
-        for word in words
-    )
+    matched_words = 0
 
-    # Calculate normalized word score.
-    score = matched_words / len(words)
+    for word in words:
+        if is_english_word(word):
+            matched_words += 1
 
-    return max(
-        0.0,
-        min(1.0, score)
-    )
+    return matched_words / len(words)

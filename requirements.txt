@@ -1,8 +1,7 @@
 # CipherMind dependencies.
 # Install with: python3 -m pip install -r requirements.txt
 
-# Required for the modern-crypto toolbox (AES, RSA, DH, ECC) and the
-# AES usage checks used by the analyzer.
+# Used by the benchmark and tests to generate AES sample data.
 cryptography>=43.0
 
 # Optional. Only needed for bcrypt / Argon2 password hashing and the

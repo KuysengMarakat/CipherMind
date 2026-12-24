@@ -27,29 +27,78 @@ import sys
 import time
 from collections import defaultdict
 
+# Allow running this file directly from the benchmark/ folder.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from backend.simple_api import solve_for_people
 from benchmark.generate_challenges import generate
 from benchmark.handwritten_challenges import handwritten
 from core.search import run_search
+from modern.hash_cracking import md4
 from modern.rsa_solver import solve_rsa
 from validation.status import VERIFIED
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+# Categories where there is nothing to find.
+NEGATIVE = ("rsa_strong", "not_breakable", "hash_strong")
 
-def char_match(a, b):
-    """Fraction of characters that match, comparing the shorter length."""
-    if not a or not b:
+CSV_COLUMNS = ["id", "source", "category", "cipher", "layers", "solved",
+               "rank", "seconds", "failure_reason"]
+
+# Used by the Miller-Rabin prime test below.
+SMALL_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29)
+MILLER_RABIN_BASES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
+
+# hashlib names for the hash algorithms in the benchmark (NTLM is separate).
+HASHLIB_NAMES = {
+    "MD5": "md5",
+    "SHA-1": "sha1",
+    "SHA-224": "sha224",
+    "SHA-256": "sha256",
+    "SHA-384": "sha384",
+    "SHA-512": "sha512",
+}
+
+
+# ======================================
+# 1. SEARCH CHALLENGES
+# ======================================
+
+def char_match(found, expected):
+    """Share of positions where both texts have the same character.
+
+    It is divided by the longer length, so missing text counts as wrong.
+    """
+    if not found or not expected:
         return 0.0
-    length = min(len(a), len(b))
-    same = sum(x == y for x, y in zip(a[:length], b[:length]))
-    return same / max(len(a), len(b))
+    same = 0
+    for found_char, expected_char in zip(found, expected):
+        if found_char == expected_char:
+            same += 1
+    return same / max(len(found), len(expected))
 
 
 def chain_text(item):
     """The steps of one result as text, for example "Hex -> Base64"."""
-    return " -> ".join(step.plugin for step in item.steps) or "no steps"
+    text = " -> ".join(step.plugin for step in item.steps)
+    if not text:
+        return "no steps"
+    return text
+
+
+def answer_rank(results, expected):
+    """Return the position of the first result with the answer (1 = first), or 0."""
+    for rank, item in enumerate(results, start=1):
+        if item.text is None:
+            continue
+        if expected.startswith("CTF{"):
+            # A flag must appear in full.
+            if expected in item.text:
+                return rank
+        elif char_match(item.text, expected) >= 0.95:
+            return rank
+    return 0
 
 
 def solved_by_search(challenge):
@@ -62,7 +111,7 @@ def solved_by_search(challenge):
     start = time.monotonic()
     report = run_search(
         challenge["ciphertext"],
-        max_depth=4,
+        max_depth=10,
         beam_width=5,
         max_states=2000,
         time_budget=10,
@@ -79,14 +128,9 @@ def solved_by_search(challenge):
                 return False, 0, elapsed, f"false VERIFIED answer: {item.text!r}"
         return True, 0, elapsed, ""
 
-    for rank, item in enumerate(results, start=1):
-        if item.text is None:
-            continue
-        if expected.startswith("CTF{"):
-            if expected in item.text:
-                return True, rank, elapsed, ""
-        elif char_match(item.text, expected) >= 0.95:
-            return True, rank, elapsed, ""
+    rank = answer_rank(results, expected)
+    if rank > 0:
+        return True, rank, elapsed, ""
 
     # Not solved: say why the search stopped and what its best lead was.
     reason = (f"answer not found; search stopped: {report['stopped_reason']} "
@@ -96,69 +140,99 @@ def solved_by_search(challenge):
     return False, 0, elapsed, reason
 
 
-def make_rsa_challenges(seed=7):
-    """Generate weak-RSA challenges (one per known weakness)."""
-    rng = random.Random(seed)
+# ======================================
+# 2. WEAK RSA CHALLENGES
+# ======================================
 
-    def is_prime(n):
-        if n < 2:
+def is_prime(number):
+    """Miller-Rabin prime test with fixed bases."""
+    if number < 2:
+        return False
+    for small_prime in SMALL_PRIMES:
+        if number % small_prime == 0:
+            return number == small_prime
+
+    # Write number - 1 as odd_part * 2**power.
+    odd_part = number - 1
+    power = 0
+    while odd_part % 2 == 0:
+        odd_part //= 2
+        power += 1
+
+    for base in MILLER_RABIN_BASES:
+        if not passes_miller_rabin(number, base, odd_part, power):
             return False
-        for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29):
-            if n % p == 0:
-                return n == p
-        d, s = n - 1, 0
-        while d % 2 == 0:
-            d //= 2
-            s += 1
-        for a in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
-            x = pow(a, d, n)
-            if x in (1, n - 1):
-                continue
-            for _ in range(s - 1):
-                x = pow(x, 2, n)
-                if x == n - 1:
-                    break
-            else:
-                return False
+    return True
+
+
+def passes_miller_rabin(number, base, odd_part, power):
+    """One Miller-Rabin round. False means number is surely not prime."""
+    value = pow(base, odd_part, number)
+    if value in (1, number - 1):
         return True
+    for _ in range(power - 1):
+        value = pow(value, 2, number)
+        if value == number - 1:
+            return True
+    return False
 
-    def prime(bits):
-        x = rng.getrandbits(bits) | (1 << (bits - 1)) | 1
-        while not is_prime(x):
-            x += 2
-        return x
 
-    def next_prime(x):
-        x |= 1
-        while not is_prime(x):
-            x += 2
-        return x
+def random_prime(rng, bits):
+    """Return a random prime with exactly this many bits."""
+    # Set the top bit (full size) and the lowest bit (odd).
+    candidate = rng.getrandbits(bits) | (1 << (bits - 1)) | 1
+    while not is_prime(candidate):
+        candidate += 2
+    return candidate
 
-    challenges = []
+
+def next_prime(number):
+    """Return the first odd prime at or above number."""
+    candidate = number | 1
+    while not is_prime(candidate):
+        candidate += 2
+    return candidate
+
+
+def make_rsa_challenges(seed=7):
+    """Generate weak-RSA challenges (one per known weakness).
+
+    Each challenge is (weakness, text, expected flag or None).
+    """
+    rng = random.Random(seed)
     flag = "CTF{weak_rsa_key}"
-    m = int.from_bytes(flag.encode(), "big")
+    message = int.from_bytes(flag.encode(), "big")
+    challenges = []
 
-    # small exponent
+    # Small exponent: e = 3 and a short message, so m^3 is smaller than n.
     for _ in range(3):
-        n = prime(1024) * prime(1024)
-        challenges.append(("small_e", f"n={n}\ne=3\nc={pow(m, 3, n)}", flag))
-    # close primes
+        modulus = random_prime(rng, 1024) * random_prime(rng, 1024)
+        text = f"n={modulus}\ne=3\nc={pow(message, 3, modulus)}"
+        challenges.append(("small_e", text, flag))
+
+    # Close primes: q is just above p, so Fermat factoring finds them.
     for _ in range(3):
-        p = prime(1024)
-        q = next_prime(p + 2 ** 300)
-        n = p * q
-        challenges.append(("close_primes", f"n={n}\ne=65537\nc={pow(m, 65537, n)}", flag))
-    # shared prime
+        prime_p = random_prime(rng, 1024)
+        prime_q = next_prime(prime_p + 2 ** 300)
+        modulus = prime_p * prime_q
+        text = f"n={modulus}\ne=65537\nc={pow(message, 65537, modulus)}"
+        challenges.append(("close_primes", text, flag))
+
+    # Shared prime: two moduli with one prime in common (found with gcd).
     for _ in range(3):
-        p = prime(1024)
-        n1, n2 = p * prime(1024), p * prime(1024)
-        text = (f"n1={n1}\nn2={n2}\ne=65537\n"
-                f"c1={pow(m, 65537, n1)}\nc2={pow(m, 65537, n2)}")
+        shared = random_prime(rng, 1024)
+        modulus1 = shared * random_prime(rng, 1024)
+        modulus2 = shared * random_prime(rng, 1024)
+        text = (f"n1={modulus1}\nn2={modulus2}\ne=65537\n"
+                f"c1={pow(message, 65537, modulus1)}\nc2={pow(message, 65537, modulus2)}")
         challenges.append(("shared_prime", text, flag))
-    # strong key (should NOT be solved)
+
+    # Strong key: should NOT be solved.
     for _ in range(2):
-        n = prime(1024) * prime(1024)
-        challenges.append(("strong_key", f"n={n}\ne=65537\nc={pow(m, 65537, n)}", None))
+        modulus = random_prime(rng, 1024) * random_prime(rng, 1024)
+        text = f"n={modulus}\ne=65537\nc={pow(message, 65537, modulus)}"
+        challenges.append(("strong_key", text, None))
+
     return challenges
 
 
@@ -167,7 +241,7 @@ def solved_by_rsa(text, expected):
     start = time.monotonic()
     report = solve_rsa(text)
     elapsed = time.monotonic() - start
-    recovered = [r["plaintext"] for r in report if r["plaintext"]]
+    recovered = [result["plaintext"] for result in report if result["plaintext"]]
     if expected is None:
         # Strong key: success = not solved.
         if recovered:
@@ -179,26 +253,26 @@ def solved_by_rsa(text, expected):
     return False, elapsed, "no RSA weakness check recovered the message"
 
 
+# ======================================
+# 3. HASH CHALLENGES
+# ======================================
+
+def hash_hex(algorithm, text):
+    """Hash the text with the named algorithm and return the hex digest."""
+    if algorithm == "NTLM":
+        # NTLM is MD4 of the UTF-16LE text. hashlib often has no MD4,
+        # so the project's own md4() is used.
+        return md4(text.encode("utf-16le")).hex()
+    return hashlib.new(HASHLIB_NAMES[algorithm], text.encode()).hexdigest()
+
+
 def make_hash_challenges(seed=11):
     """Hash challenges: (algorithm, digest, expected password or None).
 
-    The passwords come from the tool's built-in lists in different ways (a
-    common password, a capitalised word with a suffix, a dictionary word,
-    leetspeak), so each part of the guessing is measured. Hashes of random
+    The passwords test different parts of the guessing. Hashes of random
     secrets are the negative test: no guess can match them, so success
     means the tool does NOT claim an answer.
     """
-    from modern.hash_cracking import md4
-
-    makers = {
-        "MD5": lambda s: hashlib.md5(s.encode()).hexdigest(),
-        "SHA-1": lambda s: hashlib.sha1(s.encode()).hexdigest(),
-        "SHA-224": lambda s: hashlib.sha224(s.encode()).hexdigest(),
-        "SHA-256": lambda s: hashlib.sha256(s.encode()).hexdigest(),
-        "SHA-384": lambda s: hashlib.sha384(s.encode()).hexdigest(),
-        "SHA-512": lambda s: hashlib.sha512(s.encode()).hexdigest(),
-        "NTLM": lambda s: md4(s.encode("utf-16le")).hex(),
-    }
     crackable = [
         ("MD5", "letmein"),         # common password
         ("SHA-1", "dragon"),        # common password
@@ -209,20 +283,20 @@ def make_hash_challenges(seed=11):
         ("NTLM", "monkey"),         # Windows NTLM
         ("SHA-256", "p@ssw0rd"),    # leetspeak
     ]
-    challenges = [(name, makers[name](word), word) for name, word in crackable]
+    challenges = []
+    for algorithm, password in crackable:
+        challenges.append((algorithm, hash_hex(algorithm, password), password))
 
     rng = random.Random(seed)
     alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-    for name in ("MD5", "SHA-256", "SHA-512"):
+    for algorithm in ("MD5", "SHA-256", "SHA-512"):
         secret = "".join(rng.choice(alphabet) for _ in range(20))
-        challenges.append((name, makers[name](secret), None))
+        challenges.append((algorithm, hash_hex(algorithm, secret), None))
     return challenges
 
 
 def solved_by_hash(digest, expected):
     """Run a hash through the web page's solver. Returns (solved, seconds, reason)."""
-    from backend.simple_api import solve_for_people
-
     start = time.monotonic()
     result = solve_for_people(digest)
     elapsed = time.monotonic() - start
@@ -236,40 +310,71 @@ def solved_by_hash(digest, expected):
     return False, elapsed, f"password not recovered (status: {result['status']})"
 
 
-def run_all():
-    """Run every challenge. Returns one dict per challenge."""
+# ======================================
+# 4. RUN EVERYTHING
+# ======================================
+
+def search_rows():
+    """Run the generated and handwritten challenges. One dict per challenge."""
     rows = []
-
-    for ch in generate() + handwritten():
-        solved, rank, secs, reason = solved_by_search(ch)
+    for challenge in generate() + handwritten():
+        solved, rank, seconds, reason = solved_by_search(challenge)
+        # Rank 0 means "not found"; the report shows it as "-".
+        if rank == 0:
+            rank = "-"
         rows.append({
-            "id": ch["id"], "source": ch["source"], "category": ch["category"],
-            "cipher": ch["cipher"], "layers": ch["layers"],
-            "solved": solved, "rank": rank or "-", "seconds": secs,
-            "failure_reason": reason,
+            "id": challenge["id"], "source": challenge["source"],
+            "category": challenge["category"], "cipher": challenge["cipher"],
+            "layers": challenge["layers"], "solved": solved, "rank": rank,
+            "seconds": seconds, "failure_reason": reason,
         })
+    return rows
 
-    for number, (weakness, text, expected) in enumerate(make_rsa_challenges(), start=1):
-        solved, secs, reason = solved_by_rsa(text, expected)
+
+def rsa_rows():
+    """Run the weak-RSA challenges. One dict per challenge."""
+    rows = []
+    challenges = make_rsa_challenges()
+    for number, (weakness, text, expected) in enumerate(challenges, start=1):
+        solved, seconds, reason = solved_by_rsa(text, expected)
+        category = "rsa_strong" if expected is None else "rsa"
         rows.append({
             "id": f"R{number:02d}", "source": "generated",
-            "category": "rsa_strong" if expected is None else "rsa",
-            "cipher": weakness, "layers": "-",
-            "solved": solved, "rank": "-", "seconds": secs,
-            "failure_reason": reason,
-        })
-
-    for number, (algorithm, digest, expected) in enumerate(make_hash_challenges(), start=1):
-        solved, secs, reason = solved_by_hash(digest, expected)
-        rows.append({
-            "id": f"X{number:02d}", "source": "generated",
-            "category": "hash_strong" if expected is None else "hash",
-            "cipher": algorithm, "layers": "-",
-            "solved": solved, "rank": "-", "seconds": secs,
+            "category": category, "cipher": weakness, "layers": "-",
+            "solved": solved, "rank": "-", "seconds": seconds,
             "failure_reason": reason,
         })
     return rows
 
+
+def hash_rows():
+    """Run the hash challenges. One dict per challenge."""
+    rows = []
+    challenges = make_hash_challenges()
+    for number, (algorithm, digest, expected) in enumerate(challenges, start=1):
+        solved, seconds, reason = solved_by_hash(digest, expected)
+        category = "hash_strong" if expected is None else "hash"
+        rows.append({
+            "id": f"X{number:02d}", "source": "generated",
+            "category": category, "cipher": algorithm, "layers": "-",
+            "solved": solved, "rank": "-", "seconds": seconds,
+            "failure_reason": reason,
+        })
+    return rows
+
+
+def run_all():
+    """Run every challenge. Returns one dict per challenge."""
+    rows = []
+    rows += search_rows()
+    rows += rsa_rows()
+    rows += hash_rows()
+    return rows
+
+
+# ======================================
+# 5. WRITE THE RESULTS
+# ======================================
 
 def summary_table(rows, column, title):
     """A Markdown table of the solve rate, grouped by one column."""
@@ -292,30 +397,24 @@ def summary_table(rows, column, title):
     return lines
 
 
-# Categories where there is nothing to find.
-NEGATIVE = ("rsa_strong", "not_breakable", "hash_strong")
+def unsolved_lines(rows):
+    """Markdown lines that list every unsolved challenge and why."""
+    failed = [row for row in rows if not row["solved"]]
+    if not failed:
+        return ["None."]
+    lines = ["| ID | Cipher | Why it was not solved |",
+             "|----|--------|-----------------------|"]
+    for row in failed:
+        lines.append(f"| {row['id']} | {row['cipher']} | {row['failure_reason']} |")
+    return lines
 
 
-def main():
-    rows = run_all()
-
-    # Write per-challenge CSV.
-    columns = ["id", "source", "category", "cipher", "layers", "solved",
-               "rank", "seconds", "failure_reason"]
-    with open(os.path.join(HERE, "results.csv"), "w", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(columns)
-        for row in rows:
-            shown = dict(row, solved="yes" if row["solved"] else "no",
-                         seconds=f"{row['seconds']:.2f}")
-            writer.writerow([shown[name] for name in columns])
-
-    # Write a Markdown summary.
+def report_lines(rows):
+    """The whole Markdown report, as a list of lines."""
     total = len(rows)
     total_solved = sum(row["solved"] for row in rows)
     ranked = [row for row in rows if row["rank"] != "-"]
     first = sum(row["rank"] == 1 for row in ranked)
-    failed = [row for row in rows if not row["solved"]]
 
     lines = [
         "# CipherMind benchmark results",
@@ -337,13 +436,7 @@ def main():
         "## Unsolved challenges",
         "",
     ]
-    if failed:
-        lines += ["| ID | Cipher | Why it was not solved |",
-                  "|----|--------|-----------------------|"]
-        for row in failed:
-            lines.append(f"| {row['id']} | {row['cipher']} | {row['failure_reason']} |")
-    else:
-        lines.append("None.")
+    lines += unsolved_lines(rows)
     lines += [
         "",
         "## Notes",
@@ -354,6 +447,28 @@ def main():
         f"In {first} of the {len(ranked)} solved search challenges the right "
         "answer was the first result shown.",
     ]
+    return lines
+
+
+def write_csv(rows, path):
+    """Write one CSV line per challenge."""
+    with open(path, "w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(CSV_COLUMNS)
+        for row in rows:
+            shown = dict(row)
+            shown["solved"] = "yes" if row["solved"] else "no"
+            shown["seconds"] = f"{row['seconds']:.2f}"
+            writer.writerow([shown[name] for name in CSV_COLUMNS])
+
+
+def main():
+    """Run the benchmark, write results.csv and results.md, print the report."""
+    rows = run_all()
+
+    write_csv(rows, os.path.join(HERE, "results.csv"))
+
+    lines = report_lines(rows)
     with open(os.path.join(HERE, "results.md"), "w") as handle:
         handle.write("\n".join(lines) + "\n")
 

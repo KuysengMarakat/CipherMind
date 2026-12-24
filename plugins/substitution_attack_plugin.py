@@ -1,30 +1,25 @@
-# Import the base plugin
+"""Automatic attack on a simple substitution cipher."""
 
 from plugins.base import Plugin
-
-# Import automatic substitution recovery
 
 from classical.substitution_recovery import recover_substitution
 
 
 class SubstitutionAttackPlugin(Plugin):
+    """Recover a substitution key by hill climbing on quadgram scores."""
 
     name = "Automatic Substitution Analysis"
 
-    # Computational cost
-
+    # A slow attack, so the search tries it after the cheap steps.
     cost = 10
 
-    # Minimum alphabetic characters
-
+    # Fewer letters than this give too little statistics to work with.
     MIN_LETTERS = 30
 
-    # Initialize the plugin.
-    # Measured on the benchmark: 1 round recovered only ~40%; 30 rounds
-    # with up to 12 restarts recovered every test paragraph fully.
-    # Restarts stop early as soon as the text reads like English
-    # (see recover_substitution), so easy texts stay fast.
-
+    # Measured on the benchmark: 1 round recovered only ~40% of the
+    # texts; 30 rounds with up to 12 restarts recovered all of them.
+    # Restarts stop early once the text reads like English, so easy
+    # texts stay fast.
     def __init__(
         self,
         max_rounds=30,
@@ -38,8 +33,7 @@ class SubstitutionAttackPlugin(Plugin):
 
         self.max_input_chars = max_input_chars
 
-        self.analysis = None
-
+        # The result of the last apply(), used by explain()
         self.best_candidate = None
 
     # ======================================
@@ -47,6 +41,7 @@ class SubstitutionAttackPlugin(Plugin):
     # ======================================
 
     def detect(self, state):
+        """Return 0.5 for text with enough letters, else 0.0."""
 
         if not isinstance(state, str):
             return 0.0
@@ -54,20 +49,15 @@ class SubstitutionAttackPlugin(Plugin):
         if not state.strip():
             return 0.0
 
-        # Reject excessively long inputs
-
+        # Very long inputs would make the attack too slow.
         if len(state) > self.max_input_chars:
             return 0.0
 
-        # Count English letters
+        letter_count = 0
 
-        letter_count = sum(
-            1
-            for char in state
-            if char.isascii() and char.isalpha()
-        )
-
-        # Reject insufficient ciphertext
+        for char in state:
+            if char.isascii() and char.isalpha():
+                letter_count += 1
 
         if letter_count < self.MIN_LETTERS:
             return 0.0
@@ -79,14 +69,13 @@ class SubstitutionAttackPlugin(Plugin):
     # ======================================
 
     def apply(self, state):
+        """Run the attack and return the best plaintext as bytes."""
 
-        self.analysis = recover_substitution(
+        self.best_candidate = recover_substitution(
             state,
             max_rounds=self.max_rounds,
             restarts=self.restarts
         )
-
-        self.best_candidate = self.analysis
 
         plaintext = self.best_candidate["plaintext"]
 
@@ -97,12 +86,10 @@ class SubstitutionAttackPlugin(Plugin):
     # ======================================
 
     def explain(self, params=None):
+        """Describe the recovered key and its score."""
 
         if self.best_candidate is None:
-
-            return (
-                "Substitution analysis has not been performed."
-            )
+            return "Substitution analysis has not been performed."
 
         key = self.best_candidate["key"]
 
