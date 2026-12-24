@@ -8,7 +8,7 @@ def calculate_length(data):
     characters = len(data)
     bytes_length = len(data.encode("utf-8"))
 
-    return characters, bytes_lengthx
+    return characters, bytes_length
 
 
 def calculate_frequency(data):
